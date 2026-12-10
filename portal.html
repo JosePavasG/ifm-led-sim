@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="es">
+<head><script>
+/* Browser-only simulation of the node API (port of tools/mock_portal.py), for the user manual. */
+(function(){
+var P=[{"index": 0, "count": 5, "id": 9, "width": 1, "flags": 120, "exp": 0, "min": 0, "max": 1, "value": 1, "default": 0, "unit": "", "name": "sensor_type", "options": ["DAE", "IFM"]}, {"index": 1, "count": 5, "id": 32, "width": 2, "flags": 0, "exp": 0, "min": 1, "max": 3600, "value": 10, "default": 10, "unit": "s", "name": "poll_hint_s", "options": []}, {"index": 2, "count": 5, "id": 4, "width": 2, "flags": 0, "exp": 0, "min": 5, "max": 900, "value": 60, "default": 60, "unit": "s", "name": "rate_window_s", "options": []}, {"index": 3, "count": 5, "id": 2, "width": 2, "flags": 4, "exp": 0, "min": 1, "max": 100, "value": 4, "default": 4, "unit": "ms", "name": "debounce_ms", "options": []}, {"index": 4, "count": 5, "id": 3, "width": 2, "flags": 4, "exp": 0, "min": 1, "max": 1000, "value": 50, "default": 50, "unit": "Hz", "name": "max_freq_hz", "options": []}], BASE={"node": {"mac": "F008D1A1B2C3", "fw": "2.0.0", "micropython": "1.30.0-preview", "runtime": "Sento v0.1.0-rc.12, MicroPython 1.30.0-preview", "started_by": 1, "uptime_s": 0, "radio": true, "closes_in_s": 299, "settings": [{"id": "plant", "name": "plant", "min": 0, "max": 32, "default": "", "value": "", "unit": "", "exp": 0, "flags": 256, "options": []}, {"id": "zone", "name": "zone", "min": 0, "max": 32, "default": "", "value": "", "unit": "", "exp": 0, "flags": 256, "options": []}, {"id": "tx_period_s", "name": "tx_period_s", "min": 60, "max": 3600, "default": 60, "value": 60, "unit": "s", "exp": 0, "flags": 0, "options": []}]}, "expander": {"connected": true, "uid": "0123456789ABCDEF", "profile": "FLOW_PULSE", "sensor": "IFM", "fw": "1.0.0", "hw": "1.0.0", "build": {"app": "flow_meter", "firmware": "1.6.0", "micropython": "1.29.0", "calibration": null}, "address": 43, "reset_cause": 1, "cut_by_node": false, "poll_hint_s": 10, "read_age_s": 1}, "tests": {"send": null, "restart": null}}, T0=Date.now(), last=Date.now(), total=78, sensor="IFM", downUntil=0;
+var cfg={plant:"",zone:"",tx_period_s:60,rev:0}, send=null, sendEnds=0, rstEnds=null, rst=null;
+var SENS={DAE:[20,9],IFM:[4,50]};
+function now(){return Date.now()}
+function connected(){return now()>=downUntil&&rstEnds===null}
+function find(k,v){for(var i=0;i<P.length;i++)if(P[i][k]===v)return P[i];return null}
+function jobs(){var n=now();
+ if(send&&send.state==="running"&&n>=sendEnds){send.state="ok";send.tries=1;send.rssi=-101;send.snr=6;post("send-ok")}
+ if(rstEnds!==null&&n>=rstEnds){rstEnds=null;rst="ok"}}
+function post(m){try{parent.postMessage({sentoPortal:m},"*")}catch(e){}}
+function flowing(){return (now()/1000%40)<25}
+var lastTick=now();
+function chans(){var n=now(),dt=(n-lastTick)/1000;lastTick=n;var hz=flowing()?2.8+0.3*Math.sin(n/3000):0;total+=Math.round(hz*dt);
+ return [{label:"f1",name:"pulses",unit:"pulse",kind:1,raw:total,exp:0,text:String(total),status:"ok",age_s:0,publish:true},
+ {label:"f2",name:"pulse_rate",unit:"Hz",kind:2,raw:Math.round(hz*100),exp:-2,text:hz.toFixed(2),status:"ok",age_s:0,publish:true}]}
+function desc(){return [{id:"plant",name:"plant",min:0,max:32,default:"",value:cfg.plant,unit:"",exp:0,flags:256,options:[]},
+ {id:"zone",name:"zone",min:0,max:32,default:"",value:cfg.zone,unit:"",exp:0,flags:256,options:[]},
+ {id:"tx_period_s",name:"tx_period_s",min:60,max:3600,default:60,value:cfg.tx_period_s,unit:"s",exp:0,flags:0,options:[]}]}
+function state(){jobs();var s=JSON.parse(JSON.stringify(BASE));
+ s.node.uptime_s=Math.floor((now()-T0)/1000);s.node.closes_in_s=Math.max(0,Math.floor(300-(now()-last)/1000));s.node.settings=desc();
+ if(connected()){s.expander.channels=chans();s.expander.params=P;s.expander.sensor=sensor;s.expander.reset_cause=rst==="ok"?1:1;s.expander.cut_by_node=rst==="ok"}
+ else s.expander={connected:false,uid:"",profile:"",sensor:"",fw:"",hw:"",build:null,address:null,reset_cause:null,cut_by_node:false,poll_hint_s:30,channels:null,read_age_s:null,params:[]};
+ s.tests={send:send,restart:rstEnds!==null?"running":rst};return s}
+function saveNode(v){var err={},rows={plant:[0,32,1],zone:[0,32,1],tx_period_s:[60,3600,0]};
+ for(var k in v){var r=rows[k];if(!r){err[k]="unknown";continue}
+  if(r[2]){if(typeof v[k]!=="string"||/[\x00-\x1f\x7f]/.test(v[k]))err[k]="type";else if(v[k].trim().length>r[1])err[k]="length"}
+  else if(typeof v[k]!=="number"||v[k]%1)err[k]="type";else if(v[k]<r[0]||v[k]>r[1])err[k]="range"}
+ if(Object.keys(err).length)return {ok:false,errors:err};
+ for(k in v)cfg[k]=rows[k][2]?v[k].trim():v[k];cfg.rev++;return {ok:true,restart:true}}
+function saveExp(v){if(!connected())return {ok:false,error:"not_connected"};var res={},restarting=false;
+ for(var k in v){var p=find("id",+k),raw=v[k];
+  if(!p||(p.flags&2))res[k]="BAD_FIELD";else if(raw<p.min||raw>p.max)res[k]="BAD_VALUE";
+  else if(p.flags&32){res[k]="OK";if(raw!==p.value){sensor=p.options[raw];p.value=raw;var d=SENS[sensor];
+    var a=find("name","debounce_ms"),b=find("name","max_freq_hz");a.value=a.default=d[0];b.value=b.default=d[1];total=0;downUntil=now()+4000;restarting=true}}
+  else{p.value=raw;res[k]="OK"}}
+ var ok=true;for(k in res)if(res[k]!=="OK")ok=false;return {ok:ok,results:res,saved:"OK",restarting:restarting}}
+function action(n){jobs();
+ if(n==="keepalive")return {ok:true};
+ if(n==="exit"){post("exit");return {ok:true}}
+ if(n==="node_defaults"){cfg={plant:"",zone:"",tx_period_s:60,rev:cfg.rev+1};return {ok:true,restart:true}}
+ if(n==="restart_expander"){if(rstEnds===null){rstEnds=now()+2500;rst=null}return {ok:true,running:true}}
+ if(n==="test_send"){if(!(send&&send.state==="running")){send={state:"running",values:4,tries:1,rssi:null,snr:null};sendEnds=now()+1200;post("send")}return {ok:true,running:true}}
+ if(n==="test_bus"){if(!connected())return {ok:false,error:"not_connected"};return {ok:true,ms:5+Math.floor(Math.random()*5)}}
+ if(!connected())return {ok:false,error:"not_connected"};
+ if(n==="reset_total")total=0;
+ else if(n==="factory_defaults"){P.forEach(function(p){if(!(p.flags&(32|128)))p.value=p.default})}
+ else return {ok:false,error:"unknown"};
+ return {ok:true,result:"OK"}}
+var real=window.fetch;
+window.fetch=function(path,o){path=String(path);if(path.indexOf("/api/")<0)return real.apply(this,arguments);
+ var body=o&&o.body?JSON.parse(o.body):{},out,delay=150;
+ if(o&&o.method==="POST"){last=now();delay=300;
+  if(path.indexOf("/api/node")>=0)out=saveNode(body.values||{});
+  else if(path.indexOf("/api/expander")>=0)out=saveExp(body.values||{});
+  else if(path.indexOf("/api/action")>=0)out=action(body.action);
+  else out={ok:false}}
+ else out=state();
+ return new Promise(function(res){setTimeout(function(){res({ok:true,status:200,json:function(){return Promise.resolve(JSON.parse(JSON.stringify(out)))}})},delay)})};
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Sento node setup</title>
+<style>
+@font-face{font-family:"Visby CF";font-weight:500;font-display:swap;src:url(fonts/visby-500.woff2) format("woff2")}
+@font-face{font-family:"Visby CF";font-weight:700;font-display:swap;src:url(fonts/visby-700.woff2) format("woff2")}
+:root{
+  --navy:#1D2F3E;--navy-900:#142028;--navy-700:#2A4154;--paper:#FFFAF7;--copper:#C3884C;--copper-600:#B17B41;--copper-700:#9A6A37;
+  --bg:#FFFAF7;--card:#FFFFFF;--field:#FFFFFF;--sunken:#F7F0EB;--tile:#F7F0EB;--line:#E3D7CD;--line-strong:#CFBFB2;
+  --text:#33414C;--strong:#1D2F3E;--muted:#5F6E78;
+  --ok:#3F8E6E;--ok-bg:#E3F0EA;--warn:#D69A2B;--warn-bg:#F8EDD4;--err:#C04A3D;--err-bg:#F6E0DC;
+  --ring:rgba(195,136,76,.45);
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231D2F3E' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --sans:"Visby CF","Jost",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --r-sm:8px;--r-md:10px;--r-lg:14px;
+  --shadow:0 1px 3px rgba(29,47,62,.08),0 1px 2px rgba(29,47,62,.04);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#142028;--card:#1D2F3E;--field:#142028;--sunken:#142028;--tile:#1D2F3E;--line:rgba(255,250,247,.12);--line-strong:rgba(255,250,247,.22);
+  --text:#DAE0E3;--strong:#FFFAF7;--muted:#A7B2A6;
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23DAE0E3' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --ok:#9CD3BD;--ok-bg:#214A39;--warn:#E4C58B;--warn-bg:#4E3D1D;--err:#DD9A93;--err-bg:#4E221D;--shadow:none}}
+*{box-sizing:border-box}
+/* Phone: no double-tap zoom delay on what is tapped (pinch zoom stays). */
+button,[role=tab],select,input,textarea,summary,a{touch-action:manipulation}
+html.modal,html.modal body{overflow:hidden}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:500 1rem/1.5 var(--sans)}
+.top{position:sticky;top:0;z-index:6;box-sizing:content-box;height:48px;display:flex;align-items:center;background:var(--navy);color:var(--paper);padding:0 12px;padding-top:env(safe-area-inset-top)}
+.top__in{width:100%}
+.top__in{max-width:900px;margin:0 auto}
+.top__in{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+.top__in .wm{grid-column:2;height:22px}
+.top__in .seg{grid-column:3;justify-self:end}
+.wm{height:20px;width:auto;flex:none}
+.seg{display:flex;border:1px solid rgba(255,250,247,.35);border-radius:999px;overflow:hidden;flex:none}
+.seg button{all:unset;cursor:pointer;min-width:44px;min-height:44px;touch-action:manipulation;text-align:center;font:700 .8rem var(--sans);letter-spacing:.06em;color:var(--paper)}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--navy)}
+.seg button:focus-visible{outline:3px solid var(--copper);outline-offset:-3px}
+.layout{display:grid;grid-template-columns:68px minmax(0,1fr);max-width:900px;margin:0 auto}
+.rail{position:sticky;top:48px;align-self:start;height:calc(100vh - 48px);height:calc(100dvh - 48px);display:flex;flex-direction:column;border-right:1px solid var(--line);padding:8px 0}
+.rail__foot{margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.rbtn{all:unset;touch-action:manipulation;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:56px;padding:6px 2px;margin:0 6px;border-radius:var(--r-md);font:600 .7rem/1.1 var(--mono);color:var(--muted);text-align:center}
+.rbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rbtn:focus-visible{outline:3px solid var(--ring);outline-offset:-3px}
+.rbtn[data-warn]{color:var(--err)}
+.rbtn--exit{background:var(--copper);color:var(--paper);font-family:var(--sans);font-weight:700}
+.rbtn--exit:active{background:var(--copper-700)}
+[role=tablist]{display:flex;flex-direction:column;gap:4px}
+[role=tab]{all:unset;touch-action:manipulation;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:56px;padding:6px 2px;margin:0 6px;border-radius:var(--r-md);font:700 .68rem/1.15 var(--sans);text-align:center;color:var(--muted)}
+[role=tab] svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+[role=tab][aria-selected=true]{background:var(--sunken);color:var(--strong);box-shadow:inset 3px 0 0 var(--copper)}
+[role=tab]:focus-visible{outline:3px solid var(--ring);outline-offset:-3px}
+.panels{padding:12px 12px 32px;min-width:0}
+@media (max-width:639px){.panels>.card{background:none;border:0;box-shadow:none;padding:4px 2px 0}}
+.panels>.card{max-width:640px}
+@media (min-width:640px){.layout{grid-template-columns:168px minmax(0,1fr)}[role=tab],.rbtn{flex-direction:row;justify-content:flex-start;gap:10px;min-height:48px;padding:8px 12px;font-size:.88rem}.panels{padding:16px 24px 40px}}
+.card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:14px}
+h2{margin:0 0 12px;font:700 1.1rem/1.3 var(--sans);color:var(--strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row h2{margin:0;min-width:0}
+.row{margin-bottom:12px}
+h3{margin:16px 0 8px;font:700 .72rem/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:.88rem}
+.kv dt{color:var(--muted)}
+.kv{grid-template-columns:auto minmax(0,1fr)}
+.kv dd{margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--strong);text-align:right;overflow-wrap:anywhere}
+.pill{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font:700 .78rem var(--sans);background:var(--sunken);color:var(--strong)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill[data-s=ok]::before{background:var(--ok)}.pill[data-s=err]::before{background:var(--err)}.pill[data-s=wait]::before{background:var(--warn)}
+.readings{display:grid;gap:8px}
+.rd{display:grid;gap:6px;padding:12px 14px;border-radius:var(--r-md);background:var(--tile)}
+.rd__top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.rd__name{font-weight:700;color:var(--strong);font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{flex:none;font:600 .72rem var(--mono);color:var(--muted);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:1px 6px}
+.rd__val{display:flex;align-items:baseline;gap:6px;font:600 1.6rem/1.1 var(--mono);font-variant-numeric:tabular-nums;color:var(--strong);white-space:nowrap;overflow:hidden}
+.rd__val small{font-size:.85rem;font-weight:500;color:var(--muted)}
+.rd__st{font:600 .75rem var(--sans);color:var(--warn);margin-left:auto}
+.rd__code{margin:0;font:600 .85rem/1.35 var(--sans);color:var(--text)}
+.rd__code[data-s=warn]{color:var(--warn)}
+.meta{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
+.field{display:grid;gap:4px;margin-bottom:12px}
+.field .lbl{font-weight:700;color:var(--strong)}
+.help{font-size:.8rem;line-height:1.45;color:var(--muted);margin:0}
+.ctl{display:flex;align-items:center;gap:8px}
+select{appearance:none;-webkit-appearance:none;padding-right:44px!important;background-image:var(--chev);background-repeat:no-repeat;background-position:right 14px center;background-size:18px}
+input,select{font:500 1rem var(--sans);color:var(--strong);background-color:var(--field);border:1.5px solid var(--line-strong);border-radius:var(--r-md);min-height:44px;padding:8px 12px;width:100%}
+input.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+input:focus,select:focus{outline:none;border-color:var(--copper);box-shadow:0 0 0 3px var(--ring)}
+input[aria-invalid=true]{border-color:var(--err)}
+input:disabled,select:disabled{opacity:.6}
+input::placeholder{color:var(--muted);opacity:1}
+.inp{position:relative;flex:1;min-width:0}
+.inp .unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:500 .85rem var(--mono);color:var(--muted);pointer-events:none}
+.ctl .btn{flex:none;min-height:44px;padding:0 14px}
+.range{display:flex;justify-content:space-between;font:500 .75rem var(--mono);color:var(--muted)}
+.err{font-size:.82rem;color:var(--err);margin:0}
+.formbar{display:flex;justify-content:flex-end;margin:-4px 0 8px}
+.kv+form>.formbar:first-child{margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+.btn--edit{min-height:44px;padding:0 16px;font-size:.9rem}
+.locked input:not([type=checkbox]),.locked select{background-color:var(--sunken);border-color:transparent}
+.locked select{pointer-events:none}
+.tpl[readonly]{opacity:.85}
+.note{font-size:.82rem;border-radius:var(--r-sm);padding:8px 10px;margin:0;background:var(--warn-bg);color:var(--strong)}
+.done{font-size:.82rem;color:var(--ok);margin:0}
+details{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+summary{cursor:pointer;touch-action:manipulation;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-weight:700;color:var(--strong);list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:8px;height:8px;margin-right:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+details[open]>summary::after{transform:rotate(-135deg)}
+summary:focus-visible{outline:3px solid var(--ring);border-radius:var(--r-sm)}
+.btn{all:unset;touch-action:manipulation;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:var(--r-md);font:700 1rem var(--sans);text-align:center}
+.btn:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.btn--primary{background:var(--copper);color:var(--paper)}
+.btn--primary:hover{background:var(--copper-600)}.btn--primary:active{background:var(--copper-700)}
+.btn--ghost{border:1.5px solid var(--line-strong);color:var(--strong)}
+.btn--danger{border:1.5px solid var(--err);color:var(--err)}
+.btn[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.btns{display:grid;gap:8px}
+.wide{width:100%}
+.empty{padding:16px;border-radius:var(--r-md);background:var(--sunken);font-size:.9rem}
+.skel{height:56px;border-radius:var(--r-md);background:linear-gradient(90deg,var(--sunken),var(--line),var(--sunken));background-size:200% 100%;animation:sk 1.4s ease-in-out infinite}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.toast{pointer-events:none;position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));max-width:608px;margin:0 auto;padding:12px 16px;border-radius:var(--r-md);background:var(--navy);color:var(--paper);box-shadow:0 12px 28px rgba(29,47,62,.25);font-size:.95rem}
+.toast[hidden]{display:none}
+dialog{border:none;border-radius:var(--r-lg);padding:20px;max-width:min(420px,calc(100vw - 32px));background:var(--card);color:var(--text)}
+dialog::backdrop{background:rgba(20,32,40,.55)}
+dialog h2{margin-bottom:8px}
+dialog .btns{grid-template-columns:1fr 1fr;margin-top:16px}
+.tpl{width:100%;min-height:220px;resize:vertical;font:500 1rem/1.45 var(--mono);color:var(--strong);background:var(--sunken);border:1.5px solid var(--line-strong);border-radius:var(--r-md);padding:10px 12px}
+.tpl:focus{outline:none;border-color:var(--copper);box-shadow:0 0 0 3px var(--ring)}
+.btns--2{grid-template-columns:1fr 1fr}
+.report{font-size:.85rem;margin:8px 0 0;padding-left:18px}
+.changed{border-color:var(--copper)!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.kv{grid-template-columns:fit-content(45%) minmax(0,1fr)}
+.kv dd{white-space:normal}
+.kv dd.txt{font-family:var(--sans);font-weight:600}
+.sec{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.sec>h3:first-child{margin-top:0}
+.lead{margin:-4px 0 16px}
+.kv--first{margin-top:0;padding-top:0;border-top:0}
+.tests{display:grid;gap:12px}
+.test{display:grid;gap:10px;padding:14px;border-radius:var(--r-md);background:var(--tile);min-width:0}
+.test__t{margin:0;font:700 1rem/1.3 var(--sans);letter-spacing:0;text-transform:none;color:var(--strong)}
+.test .btn{justify-self:start}
+.res{display:grid;gap:6px;min-width:0}
+.res:empty{display:none}
+.res p{margin:0;font-size:.88rem;overflow-wrap:anywhere}
+.res .pill{justify-self:start;white-space:normal;max-width:100%;padding:4px 10px;line-height:1.3}
+.res .pill::before{flex:none}
+.watch{display:grid;gap:8px}
+.wch{display:grid;gap:4px;padding:10px 12px;border-radius:var(--r-sm);background:var(--card);border:1px solid var(--line);min-width:0}
+.wch__top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.wch__unit{font:500 .8rem var(--mono);color:var(--muted);white-space:nowrap}
+.wch__top{flex-wrap:wrap}
+.wch__name{font-weight:700;color:var(--strong);font-size:.95rem;min-width:0;overflow-wrap:anywhere}
+.wch__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;margin:0}
+.wch__grid div{display:flex;align-items:baseline;gap:4px;white-space:nowrap;min-width:0}
+.wch__grid dt{color:var(--muted);font-size:.75rem}
+.wch__grid dd{margin:0;font:500 .85rem var(--mono);font-variant-numeric:tabular-nums;color:var(--strong)}
+@media (max-width:639px){.test{padding:12px}.test .btn{justify-self:stretch}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top__in">
+    <svg class="wm" viewBox="97 98 518 112" fill="currentColor" role="img" aria-label="Sento"><path d="M205.37,182.26v-56.46c0-12.83,10.4-23.22,23.22-23.22h58.66v23.48h-58.4v15.96h58.4v23.48h-58.4v15.96h58.4v23.48h-59.2c-12.53,0-22.68-10.15-22.68-22.68Z"/><path d="M354.51,100.51c-28.17,0-43.82,16.59-43.82,43.04v61.35h23.49v-59.43c0-13.78,6.54-21.53,20.33-21.53s20.33,7.75,20.33,21.53v59.43h23.49v-61.35c0-26.45-15.65-43.04-43.82-43.04Z"/><path d="M410.06,102.55v23.47h28.89v78.88h23.44V126.02h28.89v-23.47h-81.23Z"/><path d="M555.99,100.51c-31.93,0-54.46,22.54-54.46,53.21s22.53,53.21,54.46,53.21,54.47-22.54,54.47-53.21-22.54-53.21-54.47-53.21Zm0,82.95c-17.37,0-28.79-12.52-28.79-29.73s11.42-29.73,28.79-29.73,28.8,12.52,28.8,29.73-11.42,29.73-28.8,29.73Z"/><path d="M184.32,173.52c0,4.33-.85,8.46-2.52,12.26-1.67,3.79-3.99,7.15-6.9,9.99-2.92,2.84-6.36,5.11-10.25,6.76-3.91,1.65-8.14,2.49-12.56,2.49h-50.1v-23.55h50.1c1.16,0,2.25-.21,3.23-.62,.99-.4,1.87-.98,2.61-1.7,.74-.73,1.31-1.56,1.74-2.53,.41-.95,.62-1.99,.62-3.1s-.2-2.14-.62-3.1c-.42-.97-1-1.81-1.74-2.53-.74-.72-1.62-1.29-2.61-1.7-.99-.4-2.08-.61-3.23-.61h-20.25c-4.42,0-8.64-.84-12.53-2.49-3.87-1.65-7.31-3.92-10.22-6.76-2.92-2.84-5.25-6.22-6.93-10.01-1.7-3.83-2.56-7.97-2.56-12.3s.86-8.46,2.56-12.27c1.69-3.78,4.02-7.14,6.93-9.98,2.91-2.84,6.34-5.11,10.22-6.76,3.89-1.65,8.1-2.49,12.53-2.49h50.07v23.56h-50.07c-1.15,0-2.24,.21-3.22,.62-1.01,.41-1.86,.97-2.61,1.7-.73,.72-1.32,1.57-1.74,2.53s-.62,1.97-.62,3.1,.21,2.18,.62,3.14c.42,1,.98,1.83,1.73,2.56,.74,.72,1.62,1.29,2.61,1.7,.98,.4,2.07,.61,3.22,.61h20.25c4.42,0,8.65,.83,12.55,2.45,3.9,1.62,7.35,3.89,10.27,6.73,2.91,2.84,5.24,6.22,6.9,10.03,1.67,3.83,2.52,7.96,2.52,12.29Z"/></svg>
+    <div class="seg" role="group" aria-label="Idioma / Language">
+      <button type="button" data-lang="es" aria-pressed="true">ES</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="rail" aria-label="Secciones">
+    <div role="tablist" aria-orientation="vertical" id="tabs">
+      <button role="tab" id="tab-st" data-hash="estado" aria-controls="p-st" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span data-t="tabStatus"></span></button>
+      <button role="tab" id="tab-xs" data-hash="ajustes" aria-controls="p-xs" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg><span data-t="tabExp"></span></button>
+      <button role="tab" id="tab-ts" data-hash="pruebas" aria-controls="p-ts" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 17h6"/></svg><span data-t="tabTests"></span></button>
+      <button role="tab" id="tab-ad" data-hash="avanzado" aria-controls="p-ad" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="tabAdv"></span></button>
+    </div>
+    <div class="rail__foot">
+      <button type="button" class="rbtn" id="stay"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg><span id="closes">5:00</span></button>
+      <button type="button" class="rbtn rbtn--exit" id="exit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg><span data-t="exit"></span></button>
+    </div>
+  </nav>
+  <main class="panels">
+    <section role="tabpanel" id="p-st" aria-labelledby="tab-st" class="card">
+      <div class="row"><h2 data-t="expander"></h2><span class="pill" id="exp-pill" data-s="wait"></span></div>
+      <div id="readings" class="readings" aria-live="polite"><div class="skel"></div><div class="skel"></div></div>
+      <p class="meta" id="read-age"></p>
+      <dl class="kv" id="exp-info"></dl>
+      <div class="sec">
+        <h2 data-t="node"></h2>
+        <dl class="kv kv--first" id="node-info"></dl>
+      </div>
+      <p class="meta" data-t="exitHelp" style="margin-top:16px"></p>
+    </section>
+    <section role="tabpanel" id="p-xs" aria-labelledby="tab-xs" class="card" hidden>
+      <h2 data-t="sendTitle"></h2>
+      <form id="node-form" novalidate></form>
+      <div class="sec">
+        <h2 data-t="expSettings"></h2>
+        <form id="exp-form" novalidate></form>
+      </div>
+      <div class="sec">
+        <h3 data-t="expActions"></h3>
+        <div class="btns" id="exp-actions"></div>
+      </div>
+    </section>
+    <section role="tabpanel" id="p-ts" aria-labelledby="tab-ts" class="card" hidden>
+      <h2 data-t="tests"></h2>
+      <p class="help lead" data-t="testsHelp"></p>
+      <div class="tests" id="tests"></div>
+    </section>
+    <section role="tabpanel" id="p-ad" aria-labelledby="tab-ad" class="card" hidden>
+      <h2 data-t="advanced"></h2>
+      <p class="help lead" data-t="advHelp"></p>
+      <form id="adv-form" novalidate></form>
+      <div class="sec">
+        <h3 data-t="factory"></h3>
+        <p class="help" data-t="factoryHelp" style="margin-bottom:8px"></p>
+        <div class="btns" id="adv-actions"></div>
+      </div>
+      <div class="sec">
+        <h3 data-t="template"></h3>
+        <p class="help" data-t="templateHelp" style="margin-bottom:8px"></p>
+        <label class="sr" for="tpl" data-t="template"></label>
+        <textarea id="tpl" class="tpl" spellcheck="false" autocapitalize="off" autocomplete="off" readonly></textarea>
+        <div class="btns" style="margin-top:8px">
+          <button type="button" class="btn btn--ghost" id="tpl-edit" aria-pressed="false" data-t="editJson"></button>
+          <button type="button" class="btn btn--ghost" id="tpl-copy" data-t="copy"></button>
+          <button type="button" class="btn btn--ghost" id="tpl-now" data-t="current"></button>
+          <button type="button" class="btn btn--ghost" id="tpl-load" data-t="load"></button>
+        </div>
+        <div id="tpl-report" aria-live="polite"></div>
+        <button type="button" class="btn btn--primary wide" id="save-all" data-t="saveAll" style="margin-top:8px" hidden></button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="dlg" aria-labelledby="dlg-t" aria-describedby="dlg-m">
+  <h2 id="dlg-t"></h2>
+  <p id="dlg-m"></p>
+  <div class="btns">
+    <button type="button" class="btn btn--ghost" value="no" data-t="cancel"></button>
+    <button type="button" class="btn btn--primary" value="yes" id="dlg-ok" data-t="confirmDo"></button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+var T = {
+ es: {title:"Configuración del nodo", expander:"Expansor", expSettings:"Ajustes del expansor", node:"Nodo LoRa",
+  exitHelp:"Salir: el nodo se reinicia y vuelve a medir y transmitir. Si nadie usa esta página, el modo configuración se cierra solo.",
+  cancel:"Cancelar", saveExp:"Guardar en el expansor", saveNode:"Guardar en el nodo", saving:"Guardando…",
+  sendTitle:"Nodo LoRa", plant:"Planta", zone:"Zona", noName:"Sin nombre", err_length:"Máximo {b} caracteres", savedRestart:"Guardado. Se aplica al salir.", err_flash:"No se pudo guardar en la memoria del nodo", res_flash:"No se pudo guardar en la memoria del nodo",
+  connected:"Conectado", disconnected:"Sin conexión", restartingExp:"Reiniciando…",
+  noExp:"El expansor no responde. Revise su cable y la alimentación. El nodo lo busca cada 10 s.",
+  noParams:"Este expansor no tiene ajustes configurables.", noAdv:"Este expansor no tiene ajustes avanzados.",
+  app:"App", uid:"UID", profile:"Perfil", sensor:"Sensor", i2cAddr:"Dirección I2C (SNEP)", fwSento:"Firmware Sento", mpy:"MicroPython", hw:"Hardware",
+  lastCal:"Última calibración", lastReset:"Último reinicio", mac:"MAC", fwNode:"Firmware del nodo", runtime:"Firmware del módulo",
+  calNA:"No aplica (esta app no calibra)", calNone:"Sin fecha",
+  rc0:"Desconocido", rc1:"Encendido", rcCut:"Encendido: el nodo le cortó la energía", rc2:"Watchdog: se bloqueó y se reinició solo", rc3:"Reinicio por software (por ejemplo, cambio de sensor)", rc4:"Caída de voltaje",
+  sb0:"Desconocido", sb1:"Encendido o caída de voltaje", sb2:"Watchdog o reset externo", sb3:"Fin del modo configuración", sb4:"Reinicio tras un error", sb5:"Ctrl+C, botón de reset o reinicio por software", sb6:"Reinicio diario planeado",
+  updated:"Actualizado hace {s} s", never:"Sin lecturas aún", minMax:"mín {a} · máx {b}", saved:"Guardado",
+  nothing:"No hay cambios", fix:"Corrija los campos marcados", err_range:"Fuera de rango ({a} a {b})",
+  err_type:"Valor no válido", err_decimals:"Use máximo {d} decimales", err_unknown:"Ajuste desconocido",
+  res_BAD_VALUE:"El expansor rechazó el valor", res_BAD_FIELD:"El expansor no acepta este ajuste", res_NO_ANSWER:"El expansor no respondió",
+  res_not_connected:"El expansor no está conectado", res_no_radio:"El radio LoRa no funciona: reinicie el nodo", restarting:"El expansor se está reiniciando con el nuevo sensor…",
+  confirmTitle:"¿Confirmar el cambio?", confirmDo:"Sí, cambiar", destructive:"Al cambiarlo el totalizador vuelve a 0 y el expansor se reinicia.",
+  expActions:"Acciones", restartExp:"Reiniciar el expansor", restartExpMsg:"El expansor se apaga medio segundo y vuelve a arrancar. Los pulsos de los últimos 2 s que aún no guardó pueden perderse.",
+  restartOk:"El expansor respondió de nuevo", restartFail:"El expansor no respondió tras reiniciarlo. Revise su cable y la alimentación.",
+  resetTotal:"Reiniciar totalizador a 0", resetTotalMsg:"El total de pulsos del expansor vuelve a 0. No se puede deshacer.",
+  factory:"Valores de fábrica", factoryHelp:"Cada uno pide confirmación. El totalizador del expansor no cambia.",
+  nodeDefaults:"Valores de fábrica del nodo", nodeDefaultsMsg:"Planta y zona quedan vacías y el periodo de envío vuelve a {s} s. Se aplica al salir.",
+  expDefaults:"Valores de fábrica del expansor", expDefaultsMsg:"Los ajustes del expansor vuelven a sus valores de fábrica. El totalizador no cambia.",
+  done:"Hecho", failed:"No se pudo completar", leaving:"Saliendo… el nodo se reinicia. Ya puede cerrar esta página.", offline:"Sin conexión con el nodo. Verifique que sigue conectado a la red Wi-Fi SENTO.",
+  min:"min", h:"h",
+  st_ok:"", st_error:"Error", st_stale:"Dato viejo", st_disabled:"Desactivado", st_warming:"Calentando", codeUnknown:"Código {n}: sin descripción",
+  advanced:"Avanzado", advHelp:"Ajustes que casi nunca hace falta cambiar, valores de fábrica y la plantilla para copiar ajustes entre nodos.",
+  template:"Plantilla JSON", templateHelp:"Los ajustes actuales del nodo (planta, zona, periodo de envío) y del expansor como texto. Cópiela para guardarla como patrón. Para configurar otro nodo igual: pegue el patrón, pulse Aplicar a los ajustes (llena los campos de Ajustes y Avanzado y marca lo que cambia, sin guardar nada), revise y pulse Guardar todo.",
+  copy:"Copiar JSON", copied:"Copiado", copyFail:"Seleccione el texto y cópielo manualmente", current:"Mostrar ajustes actuales", load:"Aplicar a los ajustes (sin guardar)",
+  saveAll:"Guardar todo", badJson:"El texto no es un JSON válido", tplLoaded:"{n} ajustes cargados. Revíselos y pulse Guardar todo.", tplNone:"No hay ajustes que cambiar",
+  tplSkipProfile:"Ajustes ignorados: la plantilla es de {a} y este expansor es {b}", tplUnknown:"No aplica a este equipo: {k}", tplBad:"Fuera de rango o no válido: {k}", tplNoExp:"Ajustes ignorados: el expansor no está conectado",
+  edit:"Editar", cancelEdit:"Cancelar edición", editJson:"Editar o pegar JSON", doneJson:"Listo",
+  tabStatus:"Estado", tabExp:"Ajustes", tabTests:"Pruebas", tabAdv:"Avanzado", stay:"Pulse para seguir aquí", stayed:"Tiempo reiniciado", closesIn:"Cierra en {t}", exit:"Salir",
+  tests:"Pruebas de instalación", testsHelp:"Para dejar la instalación verificada. No cambian ningún ajuste. Se hace una prueba a la vez.",
+  tSend:"Enviar ahora por LoRa", tSendHelp:"Envía una trama con los valores actuales, como la que llega a la plataforma, y espera la confirmación del gateway (hasta 3 intentos).", tSendGo:"Enviar ahora",
+  tSending:"Enviando… esperando al gateway", tSendOk:"Recibida por el gateway", tSendFail:"No recibida tras {n} intentos", tSendFailHelp:"Revise que el gateway esté encendido y al alcance, y repita la prueba.",
+  tSendInfo:"intento {n} · {v} valores", signal:"señal {d} dBm {q}", snr:"SNR {d} dB", sigGood:"buena", sigFair:"regular", sigWeak:"débil",
+  tBus:"Comunicación con el expansor", tBusHelp:"Lee los datos del expansor {n} veces por I2C, con pausas, y mide cuánto tarda cada lectura.", tBusGo:"Probar comunicación",
+  tBusRun:"Leyendo {i} de {n}…", tBusOk:"{g} de {n} lecturas bien", tBusBad:"{b} de {n} lecturas fallaron", tBusBadHelp:"Revise el cable del expansor y sus conectores.", tBusInfo:"{a} ms en promedio · máximo {m} ms",
+  tWatch:"Ver el sensor", tWatchHelp:"Observa las lecturas durante {s} s para ver que el sensor responde: abra el agua, caliente la sonda, etc.", tWatchGo:"Observar {s} s",
+  tWatchRun:"Observando… {s} s restantes", tWatchDone:"Observación terminada ({n} lecturas)", tWatchNone:"No llegaron lecturas",
+  wStart:"inicio", wEnd:"fin", wMin:"mín", wMax:"máx", wChanged:"Cambió", wSame:"Sin cambio", stop:"Detener",
+  busyTest:"Espere a que termine la prueba en curso"},
+ en: {title:"Node setup", expander:"Expander", expSettings:"Expander settings", node:"LoRa node",
+  exitHelp:"Exit: the node restarts and goes back to measuring and sending. If nobody uses this page, setup mode closes by itself.",
+  cancel:"Cancel", saveExp:"Save to the expander", saveNode:"Save to the node", saving:"Saving…",
+  sendTitle:"LoRa node", plant:"Plant", zone:"Zone", noName:"Not named", err_length:"At most {b} characters", savedRestart:"Saved. Applies on exit.", err_flash:"Could not save to the node's memory", res_flash:"Could not save to the node's memory",
+  connected:"Connected", disconnected:"Not connected", restartingExp:"Restarting…",
+  noExp:"The expander does not answer. Check its cable and power. The node looks for it every 10 s.",
+  noParams:"This expander has no settings to change.", noAdv:"This expander has no advanced settings.",
+  app:"App", uid:"UID", profile:"Profile", sensor:"Sensor", i2cAddr:"I2C address (SNEP)", fwSento:"Sento firmware", mpy:"MicroPython", hw:"Hardware",
+  lastCal:"Last calibration", lastReset:"Last restart", mac:"MAC", fwNode:"Node firmware", runtime:"Module firmware",
+  calNA:"Does not apply (this app has no calibration)", calNone:"Not dated",
+  rc0:"Unknown", rc1:"Power-on", rcCut:"Power-on: the node cut its power", rc2:"Watchdog: it hung and restarted itself", rc3:"Software restart (for example, a sensor change)", rc4:"Voltage drop",
+  sb0:"Unknown", sb1:"Power-on or a voltage drop", sb2:"Watchdog or a reset from outside", sb3:"Setup mode ended", sb4:"Restart after an error", sb5:"Ctrl+C, reset button or soft reset", sb6:"Daily planned restart",
+  updated:"Updated {s} s ago", never:"No readings yet", minMax:"min {a} · max {b}", saved:"Saved",
+  nothing:"No changes", fix:"Fix the marked fields", err_range:"Out of range ({a} to {b})",
+  err_type:"Not a valid value", err_decimals:"Use at most {d} decimals", err_unknown:"Unknown setting",
+  res_BAD_VALUE:"The expander rejected the value", res_BAD_FIELD:"The expander does not accept this setting", res_NO_ANSWER:"The expander did not answer",
+  res_not_connected:"The expander is not connected", res_no_radio:"The LoRa radio is not working: restart the node", restarting:"The expander is restarting with the new sensor…",
+  confirmTitle:"Confirm the change?", confirmDo:"Yes, change it", destructive:"Changing it sets the totalizer to 0 and restarts the expander.",
+  expActions:"Actions", restartExp:"Restart the expander", restartExpMsg:"The expander is switched off for half a second and starts again. Pulses of the last 2 s not yet saved may be lost.",
+  restartOk:"The expander answered again", restartFail:"The expander did not answer after the restart. Check its cable and power.",
+  resetTotal:"Reset totalizer to 0", resetTotalMsg:"The expander's pulse total goes back to 0. This cannot be undone.",
+  factory:"Factory settings", factoryHelp:"Each one asks for confirmation. The expander's totalizer does not change.",
+  nodeDefaults:"Node factory settings", nodeDefaultsMsg:"Plant and zone are emptied and the send period goes back to {s} s. Applies on exit.",
+  expDefaults:"Expander factory settings", expDefaultsMsg:"The expander settings go back to factory values. The totalizer does not change.",
+  done:"Done", failed:"Could not complete", leaving:"Leaving… the node restarts. You can close this page.", offline:"No link to the node. Check you are still on the SENTO Wi-Fi.",
+  min:"min", h:"h",
+  st_ok:"", st_error:"Error", st_stale:"Stale", st_disabled:"Disabled", st_warming:"Warming up", codeUnknown:"Code {n}: no description",
+  advanced:"Advanced", advHelp:"Settings that rarely need a change, factory values and the template to copy settings between nodes.",
+  template:"JSON template", templateHelp:"The current settings of the node (plant, zone, send period) and of the expander as text. Copy it to keep it as a pattern. To set up another node the same way: paste the pattern, press Apply to the settings (it fills the fields of Settings and Advanced and marks what changes, nothing is saved), check them and press Save all.",
+  copy:"Copy JSON", copied:"Copied", copyFail:"Select the text and copy it by hand", current:"Show current settings", load:"Apply to the settings (not saved yet)",
+  saveAll:"Save all", badJson:"The text is not valid JSON", tplLoaded:"{n} settings loaded. Check them and press Save all.", tplNone:"Nothing to change",
+  tplSkipProfile:"Settings skipped: the template is for {a} and this expander is {b}", tplUnknown:"Does not apply here: {k}", tplBad:"Out of range or not valid: {k}", tplNoExp:"Settings skipped: the expander is not connected",
+  edit:"Edit", cancelEdit:"Cancel editing", editJson:"Edit or paste JSON", doneJson:"Done",
+  tabStatus:"Status", tabExp:"Settings", tabTests:"Tests", tabAdv:"Advanced", stay:"Tap to stay here", stayed:"Timer restarted", closesIn:"Closes in {t}", exit:"Exit",
+  tests:"Installation tests", testsHelp:"To leave the installation checked. They change no setting. One test at a time.",
+  tSend:"Send now by LoRa", tSendHelp:"Sends one frame with the current values, like the ones the platform receives, and waits for the gateway's confirmation (up to 3 tries).", tSendGo:"Send now",
+  tSending:"Sending… waiting for the gateway", tSendOk:"Received by the gateway", tSendFail:"Not received after {n} tries", tSendFailHelp:"Check that the gateway is on and in range, then test again.",
+  tSendInfo:"try {n} · {v} values", signal:"signal {d} dBm {q}", snr:"SNR {d} dB", sigGood:"good", sigFair:"fair", sigWeak:"weak",
+  tBus:"Link to the expander", tBusHelp:"Reads the expander's data {n} times over I2C, with pauses, and times each read.", tBusGo:"Test the link",
+  tBusRun:"Reading {i} of {n}…", tBusOk:"{g} of {n} reads good", tBusBad:"{b} of {n} reads failed", tBusBadHelp:"Check the expander cable and its connectors.", tBusInfo:"{a} ms on average · longest {m} ms",
+  tWatch:"Watch the sensor", tWatchHelp:"Watches the readings for {s} s to see the sensor respond: open the water, warm the probe, etc.", tWatchGo:"Watch {s} s",
+  tWatchRun:"Watching… {s} s left", tWatchDone:"Watch finished ({n} readings)", tWatchNone:"No readings came",
+  wStart:"start", wEnd:"end", wMin:"min", wMax:"max", wChanged:"Changed", wSame:"No change", stop:"Stop",
+  busyTest:"Wait for the running test to finish"}
+};
+var N = {
+ sensor_type:{es:["Tipo de sensor","Medidor conectado a la entrada de pulsos."],en:["Sensor type","Meter wired to the pulse input."]},
+ poll_hint_s:{es:["Periodo de lectura","Cada cuánto el nodo lee el expansor por I2C."],en:["Read period","How often the node reads the expander over I2C."]},
+ rate_window_s:{es:["Ventana de frecuencia","Tiempo sobre el que se promedia la frecuencia de pulsos."],en:["Rate window","Time the pulse rate is averaged over."]},
+ debounce_ms:{es:["Filtro antirrebote","Tiempo que un nivel debe sostenerse para contar un pulso. DAE: 20 ms, ifm: 4 ms."],en:["Debounce","How long a level must hold to count a pulse. DAE: 20 ms, ifm: 4 ms."]},
+ max_freq_hz:{es:["Frecuencia máxima","Por encima se marca ruido o sobrerrango."],en:["Maximum rate","Above it the input is flagged as noise or over range."]},
+ plant:{es:["Planta","Opcional. Nombre del sitio o planta, por ejemplo Planta Norte. Se ve en esta página y en la consola; no se envía por LoRa."],en:["Plant","Optional. Name of the site or plant, for example North Plant. Shown on this page and the console; not sent by LoRa."]},
+ zone:{es:["Zona","Opcional. Dónde está el nodo dentro de la planta, por ejemplo Tanque 3. Se ve en esta página y en la consola; no se envía por LoRa."],en:["Zone","Optional. Where the node is inside the plant, for example Tank 3. Shown on this page and the console; not sent by LoRa."]},
+ input2_mode:{es:["Entrada 2 (4-20 mA)","AUTO: detecta el sensor solo y lo marca En uso. En uso: se envía y, si pierde la señal, avisa la falla. Para quitar un sensor a propósito ponga AUTO (volver a detectar). Apagado: no se lee."],en:["Input 2 (4-20 mA)","AUTO: finds the sensor by itself and marks it In use. In use: sent, and a lost signal is reported as a fault. To take a sensor away on purpose set AUTO (detect again). Off: not read."]},
+ input3_mode:{es:["Entrada 3 (4-20 mA)","Igual que la entrada 2."],en:["Input 3 (4-20 mA)","The same as input 2."]},
+ loop_2:{es:["Entrada 2"],en:["Input 2"]}, loop_3:{es:["Entrada 3"],en:["Input 3"]},
+ state_2:{es:["Estado entrada 2","0 normal · 2 sin señal · 3 falla del sensor · 4 sobre rango"],en:["Input 2 state","0 normal · 2 no signal · 3 sensor fault · 4 over range"]},
+ state_3:{es:["Estado entrada 3","0 normal · 2 sin señal · 3 falla del sensor · 4 sobre rango"],en:["Input 3 state","0 normal · 2 no signal · 3 sensor fault · 4 over range"]},
+ th_sensor:{es:["Sensor SHT20 (temperatura y humedad)","AUTO: lo detecta solo y lo marca En uso; desde ahí se envían su temperatura y humedad. En uso: si deja de responder, se avisa la falla. Apagado: no se lee. Para quitarlo a propósito ponga AUTO."],en:["SHT20 sensor (temperature and humidity)","AUTO: finds it by itself and marks it In use; from then on its temperature and humidity are sent. In use: if it stops answering, the fault is reported. Off: not read. To take it away on purpose set AUTO."]},
+ resolution:{es:["Resolución de la sonda","12 bit = 0.0625 °C (mide en 750 ms); 9 bit = 0.5 °C (94 ms)."],en:["Probe resolution","12 bit = 0.0625 °C (measures in 750 ms); 9 bit = 0.5 °C (94 ms)."]},
+ out1_on_s:{es:["Salida 1: tiempo cerrada","Intermitente y pulso, de 0.1 a 3600 s."],en:["Output 1: time closed","Blinking and pulse, 0.1 to 3600 s."]},
+ out1_off_s:{es:["Salida 1: tiempo abierta","Intermitente: tiempo entre cierres."],en:["Output 1: time open","Blinking: time between closings."]},
+ out1_cycles:{es:["Salida 1: ciclos","Cierres del intermitente; 0 = sin fin."],en:["Output 1: cycles","Closings of the blinking; 0 = for ever."]},
+ out1_delay_s:{es:["Salida 1: espera","Tiempo antes de que el programa empiece."],en:["Output 1: delay","Time before the program starts."]},
+ out2_on_s:{es:["Salida 2: tiempo cerrada","Intermitente y pulso, de 0.1 a 3600 s."],en:["Output 2: time closed","Blinking and pulse, 0.1 to 3600 s."]},
+ out2_off_s:{es:["Salida 2: tiempo abierta","Intermitente: tiempo entre cierres."],en:["Output 2: time open","Blinking: time between closings."]},
+ out2_cycles:{es:["Salida 2: ciclos","Cierres del intermitente; 0 = sin fin."],en:["Output 2: cycles","Closings of the blinking; 0 = for ever."]},
+ out2_delay_s:{es:["Salida 2: espera","Tiempo antes de que el programa empiece."],en:["Output 2: delay","Time before the program starts."]},
+ timeout_ms:{es:["Espera de la respuesta","Tiempo máximo que espera la respuesta del esclavo antes de marcar el registro en error."],en:["Answer timeout","Longest wait for the slave's answer before the register is marked in error."]},
+ tx_period_s:{es:["Periodo de envío","Cada cuánto el nodo envía los datos por LoRa. 5 min (300 s) en campo; menos solo si el cliente pide datos más seguidos. Mínimo 1 min (capacidad de Ubidots)."],en:["Send period","How often the node sends the data by LoRa. 5 min (300 s) in the field; less only if the client asks for more frequent data. At least 1 min (Ubidots capacity)."]},
+ avg_window_s:{es:["Ventana de promedio","Tiempo sobre el que se promedia la medición antes de publicarla."],en:["Averaging window","Time the measurement is averaged over before it is published."]},
+ offset_c:{es:["Ajuste de temperatura","Se suma a la lectura. Para corregir contra un patrón."],en:["Temperature offset","Added to the reading. To correct against a reference."]},
+ offset_rh:{es:["Ajuste de humedad","Se suma a la lectura de humedad relativa."],en:["Humidity offset","Added to the relative humidity reading."]},
+ rtd_type:{es:["Tipo de RTD","Sonda conectada. Al cambiarlo el expansor calcula con la resistencia de la nueva sonda (100 Ω o 1000 Ω) y empieza el promedio de nuevo. Cambiarlo también exige cambiar puentes de la placa (resistencia de referencia y capacitor del filtro): la página indica cuáles."],en:["RTD type","Probe wired in. Changing it makes the expander compute with the new probe's resistance (100 Ω or 1000 Ω) and start the average again. Changing it also needs board straps changed (reference resistor and filter capacitor): the page says which."]},
+ rtd_wires:{es:["Hilos de la sonda","Conexión de 2, 3 o 4 hilos."],en:["Probe wires","2, 3 or 4-wire connection."]},
+ mains_hz:{es:["Frecuencia de red","Filtro de ruido de la red eléctrica."],en:["Mains frequency","Mains noise filter."]},
+ ref_ohm:{es:["Resistencia de referencia","430 para PT100, 4300 para PT1000 (Adafruit 3328)."],en:["Reference resistor","430 for PT100, 4300 for PT1000 (Adafruit 3328)."]},
+ resolution:{es:["Resolución","Bits del DS18B20: más bits, más lento."],en:["Resolution","DS18B20 bits: more bits, slower."]},
+ adc_input:{es:["Entrada analógica","Canal del ADS1115."],en:["Analog input","ADS1115 channel."]},
+ cal_buffer_1:{es:["Buffer 1","pH de la primera solución de calibración."],en:["Buffer 1","pH of the first calibration solution."]},
+ cal_buffer_2:{es:["Buffer 2","pH de la segunda solución de calibración."],en:["Buffer 2","pH of the second calibration solution."]},
+ cal_point_1:{es:["Punto de calibración 1"],en:["Calibration point 1"]},
+ cal_point_2:{es:["Punto de calibración 2"],en:["Calibration point 2"]},
+ cal_solution_mv:{es:["Solución de calibración","Potencial de la solución ORP (256 mV estándar). Úsela antes de 1 h de preparada."],en:["Calibration solution","ORP solution potential (256 mV standard). Use within 1 h of mixing."]},
+ warm_up_s:{es:["Calentamiento","Tiempo tras encender en que el sensor no publica."],en:["Warm-up","Time after power-up when the sensor does not publish."]},
+ alarm:{es:["Alarma","Activa los umbrales de alarma del expansor."],en:["Alarm","Turns on the expander's alarm thresholds."]},
+ stel_ppm:{es:["Umbral STEL","Exposición de corto plazo."],en:["STEL threshold","Short-term exposure limit."]},
+ evac_ppm:{es:["Umbral de evacuación"],en:["Evacuation threshold"]},
+ cal_factor:{es:["Factor de calibración","Multiplica la lectura (contra un equipo patrón)."],en:["Calibration factor","Multiplies the reading (against a reference meter)."]},
+ gain:{es:["Ganancia"],en:["Gain"]}, integration_ms:{es:["Tiempo de integración","En milisegundos."],en:["Integration time","In milliseconds."]},
+ modbus_addr:{es:["Dirección Modbus","Esclavo RS-485 del sensor (1 a 247)."],en:["Modbus address","Sensor RS-485 slave (1 to 247)."]},
+ baud:{es:["Velocidad","Baudios del puerto serie; debe ser la del equipo conectado (VI-500: C19)."],en:["Baud rate","Serial port speed; it must match the connected device (VI-500: C19)."]},
+ min_valid_ma:{es:["Corriente mínima válida","Por debajo, el sensor reporta una falla (estado 3). Sin corriente: estado 2."],en:["Minimum valid current","Below it the sensor signals a fault (state 3). No current: state 2."]},
+ "interface":{es:["Interfaz","Salida del sensor ultrasónico."],en:["Interface","Ultrasonic sensor output."]},
+ blind_zone_mm:{es:["Zona muerta","Distancias menores se descartan."],en:["Blind zone","Shorter distances are discarded."]},
+ pulses:{es:["Pulsos totales"],en:["Total pulses"]}, pulse_rate:{es:["Frecuencia de pulsos"],en:["Pulse rate"]},
+ temp:{es:["Temperatura"],en:["Temperature"]}, humidity:{es:["Humedad relativa"],en:["Relative humidity"]},
+ ph:{es:["pH"],en:["pH"]}, ph_mv:{es:["Señal de la sonda"],en:["Probe signal"]}, orp:{es:["ORP"],en:["ORP"]},
+ nh3:{es:["NH3 instantáneo"],en:["NH3 instant"]}, nh3_avg:{es:["NH3 promedio"],en:["NH3 average"]}, nh3_mgm3:{es:["NH3 en masa"],en:["NH3 by mass"]},
+ co2:{es:["CO2"],en:["CO2"]}, hcho:{es:["Formaldehído"],en:["Formaldehyde"]}, hcho_mgm3:{es:["Formaldehído en masa"],en:["Formaldehyde by mass"]},
+ illum:{es:["Iluminancia"],en:["Illuminance"]}, ppfd:{es:["Radiación PAR"],en:["PAR radiation"]},
+ current:{es:["Corriente del lazo"],en:["Loop current"]}, distance:{es:["Distancia al líquido"],en:["Distance to the liquid"]},
+ out1_mode:{es:["Salida 1 (J2)","Abierta o cerrada siempre, intermitente (tiempo cerrada, tiempo abierta, ciclos) o un pulso; empieza tras la espera. Cambiar un ajuste reinicia su programa."],en:["Output 1 (J2)","Always open or closed, blinking (time closed, time open, cycles) or one pulse; starts after the delay. Changing a setting restarts its program."]},
+ out2_mode:{es:["Salida 2 (J3)","Igual que la salida 1, con su propio programa."],en:["Output 2 (J3)","Same as output 1, with its own program."]},
+ out1_threshold:{es:["Umbral salida 1","En las unidades de la variable de alarma."],en:["Output 1 threshold","In the units of the alarm variable."]},
+ out2_threshold:{es:["Umbral salida 2","En las unidades de la variable de alarma."],en:["Output 2 threshold","In the units of the alarm variable."]},
+ out1_hysteresis:{es:["Histéresis salida 1","Margen para volver a abrir el contacto y evitar que oscile."],en:["Output 1 hysteresis","Margin to open the contact again without chattering."]},
+ out2_hysteresis:{es:["Histéresis salida 2","Margen para volver a abrir el contacto y evitar que oscile."],en:["Output 2 hysteresis","Margin to open the contact again without chattering."]},
+ ain0_mode:{es:["Entrada AIN0 (J6.3)","Apagada o voltaje 0-3.3 V. Las entradas 4-20 mA son AIN2 y AIN3 (app 4-20 mA)."],en:["Input AIN0 (J6.3)","Off or voltage 0-3.3 V. The 4-20 mA inputs are AIN2 and AIN3 (4-20 mA app)."]},
+ ain1_mode:{es:["Entrada AIN1 (J6.2)","Apagada o voltaje 0-3.3 V. Las entradas 4-20 mA son AIN2 y AIN3 (app 4-20 mA)."],en:["Input AIN1 (J6.2)","Off or voltage 0-3.3 V. The 4-20 mA inputs are AIN2 and AIN3 (4-20 mA app)."]},
+ format:{es:["Formato de la báscula","Cómo escribe el indicador cada línea. Automático lo detecta solo y lo recuerda."],en:["Scale format","How the indicator writes each line. Automatic finds it by itself and keeps it."]},
+ format_found:{es:["Formato detectado","El que encontró el modo automático."],en:["Format found","The one the automatic mode found."]},
+ reading:{es:["Lectura","Continua (el indicador envía solo) o pedir el peso cada segundo: R (VI-500 en C18 = 3) o P (Torrey)."],en:["Reading","Continuous (the indicator sends by itself) or ask the weight every second: R (VI-500 with C18 = 3) or P (Torrey)."]},
+ command:{es:["Enviar a la báscula","Tara o cero, una sola vez (comandos del VI-500; otros modelos pueden ignorarlos). Después vuelve a Nada."],en:["Send to the scale","Tare or zero, once (VI-500 commands; other models may ignore them). Then back to None."]},
+ serial:{es:["Formato serial","Bits de datos, paridad y bits de parada del equipo conectado (8N1 en la mayoría)."],en:["Serial format","Data bits, parity and stop bits of the connected device (8N1 on most)."]},
+ "function":{es:["Función Modbus","03 registros de retención, 04 registros de entrada."],en:["Modbus function","03 holding registers, 04 input registers."]},
+ reg1_addr:{es:["Registro 1: dirección","Base 0 (40001 = 0)."],en:["Register 1: address","0-based (40001 = 0)."]},
+ reg2_addr:{es:["Registro 2: dirección","Base 0 (40001 = 0)."],en:["Register 2: address","0-based (40001 = 0)."]},
+ reg3_addr:{es:["Registro 3: dirección","Base 0 (40001 = 0)."],en:["Register 3: address","0-based (40001 = 0)."]},
+ reg1_type:{es:["Registro 1: tipo","Apagado: no se publica."],en:["Register 1: type","Off: not published."]},
+ reg2_type:{es:["Registro 2: tipo","Apagado: no se publica."],en:["Register 2: type","Off: not published."]},
+ reg3_type:{es:["Registro 3: tipo","Apagado: no se publica."],en:["Register 3: type","Off: not published."]},
+ reg1_decimals:{es:["Registro 1: decimales","El valor se divide entre 10 elevado a este número."],en:["Register 1: decimals","The value is divided by 10 to this power."]},
+ reg2_decimals:{es:["Registro 2: decimales","El valor se divide entre 10 elevado a este número."],en:["Register 2: decimals","The value is divided by 10 to this power."]},
+ reg3_decimals:{es:["Registro 3: decimales","El valor se divide entre 10 elevado a este número."],en:["Register 3: decimals","The value is divided by 10 to this power."]},
+ word_order:{es:["Orden de palabras","Para valores de 32 bits."],en:["Word order","For 32-bit values."]},
+ output_1:{es:["Salida 1 (J2)"],en:["Output 1 (J2)"]}, output_2:{es:["Salida 2 (J3)"],en:["Output 2 (J3)"]},
+ ain0:{es:["Entrada AIN0"],en:["Input AIN0"]}, ain1:{es:["Entrada AIN1"],en:["Input AIN1"]}, ain2:{es:["Entrada AIN2"],en:["Input AIN2"]}, ain3:{es:["Entrada AIN3"],en:["Input AIN3"]},
+ weight:{es:["Peso"],en:["Weight"]}, stability:{es:["Estado de la báscula"],en:["Scale state"]},
+ reg_1:{es:["Registro 1"],en:["Register 1"]}, reg_2:{es:["Registro 2"],en:["Register 2"]}, reg_3:{es:["Registro 3"],en:["Register 3"]}
+};
+var OPT = {
+ DAE:{es:"DAE",en:"DAE"},
+ IFM:{es:"IFM",en:"IFM"},
+ OFF:{es:"Apagado",en:"Off"}, ON:{es:"En uso",en:"In use"}, AUTO:{es:"Automático",en:"Automatic"},
+ HIGH:{es:"Alta (sobre el umbral)",en:"High (above threshold)"}, LOW:{es:"Baja (bajo el umbral)",en:"Low (below threshold)"}, FAULT:{es:"Falla del sensor",en:"Sensor fault"},
+ "0-3.3V":{es:"Voltaje 0-3.3 V",en:"Voltage 0-3.3 V"}, "4-20mA":{es:"Corriente 4-20 mA",en:"Current 4-20 mA"},
+ GROSS:{es:"Bruto",en:"Gross"}, NET:{es:"Neto",en:"Net"},
+ NONE:{es:"Nada",en:"None"}, TARE:{es:"Tara",en:"Tare"}, ZERO:{es:"Cero",en:"Zero"}, NUMBER:{es:"Número y unidad",en:"Number and unit"},
+ CONTINUOUS:{es:"Continua",en:"Continuous"}, "REQUEST R":{es:"Pedir con R",en:"Ask with R"}, "REQUEST P":{es:"Pedir con P",en:"Ask with P"},
+ OPEN:{es:"Abierta (siempre)",en:"Open (always)"}, CLOSED:{es:"Cerrada (siempre)",en:"Closed (always)"}, BLINK:{es:"Intermitente",en:"Blinking"}, PULSE:{es:"Pulso (una vez)",en:"Pulse (once)"},
+ I16:{es:"Entero 16 bits con signo",en:"Signed 16-bit"}, U16:{es:"Entero 16 bits sin signo",en:"Unsigned 16-bit"}, I32:{es:"Entero 32 bits con signo",en:"Signed 32-bit"}, U32:{es:"Entero 32 bits sin signo",en:"Unsigned 32-bit"}, F32:{es:"Decimal 32 bits (float)",en:"32-bit float"},
+ HOLDING:{es:"03 · registros de retención",en:"03 · holding registers"}, INPUT:{es:"04 · registros de entrada",en:"04 · input registers"},
+ COIL:{es:"01 · bobinas (bits)",en:"01 · coils (bits)"}, DISCRETE:{es:"02 · entradas discretas (bits)",en:"02 · discrete inputs (bits)"}
+};
+var F_RO=2,F_ADV=4,F_DESTR=8,F_ENUM=16,F_TEXT=256;
+/* Units longer than the 6 bytes of a descriptor, shown in full. */
+var UNIT={"µmol":"µmol/m²·s"};
+function un(u){return UNIT[u]||u}
+/* Same thresholds as the node console (node.py SIGNAL_*_DBM). */
+var SIGNAL_GOOD=-100,SIGNAL_FAIR=-115;
+var BUS_READS=10,BUS_GAP_MS=300,WATCH_S=30;
+var lang="es",state=null,expSig="",advSig="",busy=false,failCount=0,test=null;
+
+function $(id){return document.getElementById(id)}
+function t(k,v){var s=(T[lang][k]!=null?T[lang][k]:k);if(v)for(var x in v)s=s.split("{"+x+"}").join(v[x]);return s}
+function nm(key){var e=N[key];return e?e[lang][0]:key}
+/* What each code of a state channel (kind 3) means, by channel name:
+   [words, 1 = a problem (shown in red)]. Every state channel of the catalog
+   is here; a new app with state channels adds its codes, as it adds its
+   names to N. */
+var LOOP_CODES={
+ es:{0:["Normal"],2:["Sin corriente: desconectado, cable cortado o sin alimentación",1],3:["Falla del sensor: el propio sensor la reporta",1],4:["Sobre rango o corto",1]},
+ en:{0:["Normal"],2:["No current: unplugged, cut wire or no supply",1],3:["Sensor fault: the sensor itself reports it",1],4:["Over range or a short",1]}};
+var OUT_CODES={
+ es:{0:["Contacto abierto: sin alarma"],1:["Contacto cerrado: alarma activa",1]},
+ en:{0:["Contact open: no alarm"],1:["Contact closed: alarm on",1]}};
+var CODES={state_2:LOOP_CODES,state_3:LOOP_CODES,output_1:OUT_CODES,output_2:OUT_CODES,
+ stability:{es:{0:["Peso estable"],1:["Peso en movimiento"],2:["Sobrecarga: sobre la capacidad de la báscula",1]},en:{0:["Weight stable"],1:["Weight moving"],2:["Overload: over the scale's capacity",1]}}};
+/* Settings that need the board changed too (the app's BOARD_STEPS), by
+   setting name and option index: shown as soon as the value is picked and
+   confirmed before saving. */
+var HW={rtd_type:{
+ es:{0:"Cambie la placa para PT100: resistencia de referencia de 430 Ω (abra S20 y S22, cierre S19 y S21) y capacitor de filtro de 100 nF (abra S26 y S28, cierre S25 y S27). Sin este cambio la temperatura sale mal.",
+     1:"Cambie la placa para PT1000: resistencia de referencia de 4.3 kΩ (abra S19 y S21, cierre S20 y S22) y capacitor de filtro de 10 nF (abra S25 y S27, cierre S26 y S28). Sin este cambio la temperatura sale mal."},
+ en:{0:"Change the board for PT100: 430 Ω reference resistor (open S20 and S22, close S19 and S21) and 100 nF filter capacitor (open S26 and S28, close S25 and S27). Without it the temperature is wrong.",
+     1:"Change the board for PT1000: 4.3 kΩ reference resistor (open S19 and S21, close S20 and S22) and 10 nF filter capacitor (open S25 and S27, close S26 and S28). Without it the temperature is wrong."}}};
+function hwText(name,v){var h=HW[name];return h&&h[lang][v]||""}
+/* [words, problem?] for a code, or null when the channel has no codes. */
+function codeOf(name,raw){var c=CODES[name];if(!c)return null;return c[lang][raw]||[t("codeUnknown",{n:raw}),1]}
+function hp(key){var e=N[key];return e&&e[lang][1]?e[lang][1]:""}
+function opt(o){return OPT[o]?OPT[o][lang]:o}
+function el(tag,attrs,kids){var e=document.createElement(tag);for(var a in attrs||{}){if(a==="text")e.textContent=attrs[a];else if(attrs[a]!=null)e.setAttribute(a,attrs[a])}(kids||[]).forEach(function(k){if(k)e.appendChild(k)});return e}
+function scale(raw,exp){return exp<0?raw/Math.pow(10,-exp):raw*Math.pow(10,exp)}
+function fmt(raw,exp){return exp<0?scale(raw,exp).toFixed(-exp):String(scale(raw,exp))}
+function toRaw(text,exp){var v=Number(String(text).trim().replace(",","."));if(String(text).trim()===""||!isFinite(v))return null;var r=exp<0?v*Math.pow(10,-exp):v/Math.pow(10,exp);if(Math.abs(r-Math.round(r))>1e-6)return null;return Math.round(r)}
+function dur(s){if(s>=3600&&s%3600===0)return(s/3600)+" "+t("h");if(s>=60)return(Math.round(s/6)/10)+" "+t("min");return""}
+/* rows: [label key, value, true when the value is words (not a code)] */
+function kvRows(box,rows){box.textContent="";rows.forEach(function(r){box.appendChild(el("dt",{text:t(r[0])}));box.appendChild(el("dd",{text:r[1]||"—","class":r[2]?"txt":null}))})}
+
+function toast(msg){var b=$("toast");b.textContent=msg;b.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(function(){b.hidden=true},4000)}
+
+function confirmBox(title,msg,ok){
+  return new Promise(function(res){
+    var d=$("dlg");
+    if(!d.showModal){res(window.confirm(title+"\n\n"+msg));return}
+    $("dlg-t").textContent=title;$("dlg-m").textContent=msg;$("dlg-ok").textContent=ok;
+    var back=document.activeElement;
+    function done(v){d.close();document.documentElement.classList.remove("modal");d.removeEventListener("click",onClick);if(back)back.focus();res(v)}
+    function onClick(e){if(e.target.value==="yes")done(true);else if(e.target.value==="no"||e.target===d)done(false)}
+    d.addEventListener("click",onClick);
+    d.addEventListener("cancel",function c(e){e.preventDefault();d.removeEventListener("cancel",c);done(false)});
+    document.documentElement.classList.add("modal");   /* page behind stays still */
+    d.showModal();d.querySelector("[value=no]").focus();
+  });
+}
+
+function api(path,body){
+  var o=body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{};
+  return fetch(path,o).then(function(r){return r.json()});
+}
+
+/* ---- One setting of the expander ---- */
+function fieldFor(p,prefix){
+  var id=prefix+p.id, ro=!!(p.flags&F_RO), kids=[], ctl;
+  var helpId=id+"-h", errId=id+"-e";
+  if(p.flags&F_ENUM){
+    ctl=el("select",{id:id,"aria-describedby":helpId});
+    p.options.forEach(function(o,i){var op=el("option",{value:i,text:opt(o)});if(i===p.value)op.selected=true;ctl.appendChild(op)});
+  }else if(p.flags&F_TEXT){
+    ctl=el("input",{id:id,type:"text",maxlength:p.max,autocomplete:"off",spellcheck:"false",placeholder:t("noName"),"aria-describedby":helpId+" "+errId});
+    ctl.value=p.value;
+  }else{
+    var neg=p.min<0;
+    ctl=el("input",{id:id,type:"text","class":"num",inputmode:p.exp<0||neg?"decimal":"numeric",autocomplete:"off",spellcheck:"false","aria-describedby":helpId+" "+errId});
+    ctl.value=fmt(p.value,p.exp);
+  }
+  if(ro){ctl.disabled=true;ctl.dataset.ro="1"}
+  ctl.dataset.orig=ctl.value;
+  var box=el("div",{"class":"inp"},[ctl]);
+  if(p.unit&&!(p.flags&F_ENUM)){box.appendChild(el("span",{"class":"unit",text:un(p.unit)}));ctl.style.paddingRight=(un(p.unit).length*9+24)+"px"}
+  /* A span, not <label for>: tapping a field's name on a phone must not
+     focus the field and open the keyboard. Same accessible name. */
+  ctl.setAttribute("aria-labelledby",id+"-l");
+  kids.push(el("span",{"class":"lbl",id:id+"-l",text:nm(p.name)}));
+  kids.push(el("div",{"class":"ctl"},[box]));
+  if(!(p.flags&(F_ENUM|F_TEXT))){
+    var r=el("div",{"class":"range",id:id+"-r"},[el("span",{text:t("minMax",{a:fmt(p.min,p.exp),b:fmt(p.max,p.exp)})}),el("span",{"class":"dur"})]);
+    kids.push(r);
+    if(p.unit==="s"){var upd=function(){var raw=toRaw(ctl.value,p.exp);r.lastChild.textContent=raw!=null?dur(raw):""};ctl.addEventListener("input",upd);upd()}
+  }
+  kids.push(el("p",{"class":"help",id:helpId,text:hp(p.name)}));
+  if(p.flags&F_DESTR)kids.push(el("p",{"class":"note",text:t("destructive")}));
+  if(HW[p.name]){
+    /* A value that needs the board changed: say how, as soon as it is picked. */
+    var hw=el("p",{"class":"note",id:id+"-hw","aria-live":"polite",hidden:""});
+    var showHw=function(){var s=ctl.value!==ctl.dataset.orig?hwText(p.name,+ctl.value):"";hw.textContent=s;hw.hidden=!s};
+    ctl.addEventListener("change",showHw);
+    kids.push(hw);
+  }
+  kids.push(el("p",{"class":"err",id:errId,hidden:""}));
+  var f=el("div",{"class":"field"},kids);
+  f.dataset.key=p.id;
+  return f;
+}
+
+function readField(p,prefix){
+  var c=$(prefix+p.id);
+  if(!c||c.disabled||c.value===c.dataset.orig)return {same:true};
+  if(p.flags&F_ENUM)return {v:Number(c.value)};
+  if(p.flags&F_TEXT){var s=c.value.trim();if(s.length>p.max)return {err:"length"};if(/[\u0000-\u001f\u007f]/.test(s))return {err:"type"};return s===c.dataset.orig?{same:true}:{v:s}}
+  var raw=toRaw(c.value,p.exp),num=Number(String(c.value).trim().replace(",","."));
+  if(raw==null)return {err:String(c.value).trim()!==""&&isFinite(num)?"decimals":"type"};
+  if(raw<p.min||raw>p.max)return {err:"range"};
+  return {v:raw};
+}
+
+function showErr(prefix,p,code,isResult){
+  var e=$(prefix+p.id+"-e"),c=$(prefix+p.id);if(!e)return;
+  if(!code){e.hidden=true;e.textContent="";c.removeAttribute("aria-invalid");return}
+  e.textContent=isResult?t("res_"+code):t("err_"+code,{a:fmt(p.min,p.exp),b:fmt(p.max,p.exp),d:Math.max(0,-p.exp)});
+  e.hidden=false;c.setAttribute("aria-invalid","true");
+}
+
+/* Forms are locked until "Edit": on a phone, a finger that starts a
+   scroll on a field would focus it and open the keyboard. Locked fields
+   are read-only (no keyboard), selects ignore taps. */
+function editing(form){return !!form._edit&&!form.classList.contains("locked")}
+function setLocked(form,on,keepValues){
+  form.classList.toggle("locked",on);
+  form.querySelectorAll("input,select").forEach(function(c){
+    if(c.dataset.ro)return;
+    if(c.tagName==="SELECT"){c.setAttribute("aria-disabled",on?"true":"false");c.tabIndex=on?-1:0}
+    else c.readOnly=on;
+    if(on&&!keepValues&&c.dataset.orig!=null&&c.value!==c.dataset.orig){
+      c.value=c.dataset.orig;c.classList.remove("changed");c.removeAttribute("aria-invalid");c.dispatchEvent(new Event("input"))}
+  });
+  if(on&&!keepValues)form.querySelectorAll(".err").forEach(function(e){e.hidden=true});
+  if(form._edit){form._edit.textContent=on?t("edit"):t("cancelEdit");form._edit.setAttribute("aria-pressed",on?"false":"true")}
+  if(form._save)form._save.hidden=on;
+  if(!on){var f=form.querySelector("input:not([data-ro]),select:not([data-ro])");if(f&&f.tagName==="SELECT")f.focus()}
+}
+/* prefix "x": expander settings (field_id), "n": node settings (key). */
+function buildForm(form,params,prefix,saveKey,onSave){
+  prefix=prefix||"x";saveKey=saveKey||"saveExp";onSave=onSave||saveExpander;
+  form.textContent="";
+  var edit=el("button",{type:"button","class":"btn btn--ghost btn--edit","aria-pressed":"false"});
+  edit.addEventListener("click",function(){setLocked(form,!form.classList.contains("locked"))});
+  form.appendChild(el("div",{"class":"formbar"},[edit]));
+  form._edit=edit;
+  params.forEach(function(p){form.appendChild(fieldFor(p,prefix))});
+  var b=el("button",{type:"submit","class":"btn btn--primary wide",text:t(saveKey)});
+  form.appendChild(b);
+  form._save=b;form._saveKey=saveKey;
+  form.onsubmit=function(e){e.preventDefault();onSave(form,params,b)};
+  setLocked(form,true,true);
+}
+function dirty(form){var d=false;form.querySelectorAll("input,select").forEach(function(c){if(c.dataset.orig!=null&&c.value!==c.dataset.orig)d=true});return d}
+
+/* ---- Status: who the expander and the node are ---- */
+function calText(b){
+  if(!b)return "";
+  if(b.calibration==null)return t("calNA");
+  if(!b.calibration)return t("calNone");
+  var d=String(b.calibration);return d.slice(0,4)+"-"+d.slice(4,6)+"-"+d.slice(6,8);
+}
+function resetText(x){
+  if(x.reset_cause==null)return "";
+  if(x.reset_cause===1&&x.cut_by_node)return t("rcCut");
+  return t("rc"+(x.reset_cause<=4?x.reset_cause:0));
+}
+function hex2(n){return n==null?"":"0x"+("0"+n.toString(16).toUpperCase()).slice(-2)}
+function restartRunning(){return !!(state&&state.tests&&state.tests.restart==="running")}
+
+function renderStatus(x,n){
+  var pill=$("exp-pill"),rd=$("readings"),run=restartRunning();
+  pill.dataset.s=run?"wait":x.connected?"ok":"err";
+  pill.textContent=run?t("restartingExp"):x.connected?t("connected"):t("disconnected");
+  rd.textContent="";
+  if(!x.connected){
+    var b=restartButton();
+    rd.appendChild(el("div",{"class":"empty"},[el("p",{text:t("noExp"),style:"margin:0 0 12px"}),b]));
+  }else if(!x.channels){
+    rd.appendChild(el("div",{"class":"skel"}));
+  }else{
+    x.channels.forEach(function(c){
+      var st=c.status!=="ok"?el("span",{"class":"rd__st",text:t("st_"+c.status)}):null;
+      /* A state: what its code means, in words (red when not 0). */
+      var mean=c.kind===3&&c.status==="ok"?codeOf(c.name,c.raw):null;
+      rd.appendChild(el("div",{"class":"rd"},[
+        el("div",{"class":"rd__top"},[el("span",{"class":"rd__name",text:nm(c.name)}),el("span",{"class":"chip",text:c.label})]),
+        el("div",{"class":"rd__val"},[document.createTextNode(c.text),el("small",{text:un(c.unit)}),st]),
+        mean?el("p",{"class":"rd__code","data-s":mean[1]?"warn":"ok",text:mean[0]}):null
+      ]));
+    });
+  }
+  $("read-age").textContent=x.connected?(x.read_age_s==null?t("never"):t("updated",{s:x.read_age_s})):"";
+  var info=$("exp-info"),bl=x.build;
+  if(x.uid){
+    kvRows(info,[["app",(bl&&bl.app?bl.app+" ":"")+"v"+x.fw],["sensor",x.sensor],["profile",x.profile],["uid",x.uid],
+      ["i2cAddr",hex2(x.address)],["fwSento",bl&&bl.firmware?"v"+bl.firmware:""],["mpy",bl&&bl.micropython?"v"+bl.micropython:""],
+      ["hw",x.hw?"v"+x.hw:""],["lastCal",calText(bl),bl&&bl.calibration==null],["lastReset",resetText(x),true]]);
+  }else info.textContent="";
+  var site={};(n.settings||[]).forEach(function(p){site[p.id]=p.value});
+  kvRows($("node-info"),[["plant",site.plant||t("noName"),true],["zone",site.zone||t("noName"),true],["mac",n.mac],["fwNode","lopy_node v"+n.fw],["runtime",n.runtime||(n.micropython?"Pycom MicroPython "+n.micropython:"")],["lastReset",t("sb"+(n.started_by>=1&&n.started_by<=6?n.started_by:0)),true]]);
+}
+
+/* ---- Expander settings: plain ones here, advanced ones in Advanced ---- */
+function renderForms(x){
+  var plain=[],adv=[];
+  (x.params||[]).forEach(function(p){(p.flags&F_ADV?adv:plain).push(p)});
+  [["exp-form",plain,"noParams","expSig"],["adv-form",adv,"noAdv","advSig"]].forEach(function(f){
+    var form=$(f[0]),sig=lang+"|"+x.connected+"|"+x.uid+"|"+JSON.stringify(f[1]);
+    var old=f[3]==="expSig"?expSig:advSig;
+    if(sig===old||dirty(form)||editing(form))return;
+    if(f[3]==="expSig")expSig=sig;else advSig=sig;
+    if(!x.connected){form.textContent="";form.appendChild(el("p",{"class":"empty",text:t("noExp")}))}
+    else if(!f[1].length){form.textContent="";form.appendChild(el("p",{"class":"empty",text:t(f[2])}))}
+    else buildForm(form,f[1]);
+  });
+}
+
+/* ---- The node's only setting: the LoRa send period ---- */
+var nodeSig="";
+function renderNodeForm(n){
+  var form=$("node-form"),sig=lang+"|"+JSON.stringify(n.settings||[]);
+  if(sig===nodeSig||dirty(form)||editing(form))return;
+  nodeSig=sig;
+  buildForm(form,n.settings||[],"n","saveNode",saveNode);
+}
+function saveNode(form,params,btn){
+  if(busy)return;
+  var values={},bad=false;
+  params.forEach(function(p){var r=readField(p,"n");showErr("n",p,r.err);if(r.err)bad=true;else if(!r.same)values[p.id]=r.v});
+  if(bad){toast(t("fix"));return}
+  if(!Object.keys(values).length){toast(t("nothing"));return}
+  busy=true;btn.setAttribute("aria-disabled","true");btn.textContent=t("saving");
+  api("/api/node",{values:values}).then(function(r){
+    busy=false;
+    if(r.ok){form.querySelectorAll("input,select").forEach(function(c){c.dataset.orig=c.value;c.classList.remove("changed")});setLocked(form,true,true);toast(t("savedRestart"));nodeSig="";poll()}
+    else{params.forEach(function(p){showErr("n",p,r.errors&&r.errors[p.id])});toast(r.errors&&r.errors._?t("err_flash"):t("fix"))}
+  }).catch(function(){busy=false;toast(t("offline"))}).then(function(){btn.removeAttribute("aria-disabled");btn.textContent=t("saveNode")});
+}
+
+function saveExpander(form,params,btn){
+  if(busy)return;
+  var values={},bad=false,destr=[],hw=[];
+  params.forEach(function(p){var r=readField(p,"x");showErr("x",p,r.err);if(r.err)bad=true;else if(!r.same){values[p.id]=r.v;if(p.flags&F_DESTR)destr.push(p);if(hwText(p.name,r.v))hw.push(hwText(p.name,r.v))}});
+  if(bad){toast(t("fix"));return}
+  if(!Object.keys(values).length){toast(t("nothing"));return}
+  /* Ask first when a change loses data or needs the board changed too. */
+  var msg=(destr.length?[destr.map(function(p){return nm(p.name)+": "+opt(p.options[values[p.id]])}).join(", ")+". "+t("destructive")]:[]).concat(hw);
+  var go=msg.length?confirmBox(t("confirmTitle"),msg.join(" "),t("confirmDo")):Promise.resolve(true);
+  go.then(function(yes){
+    if(!yes)return;
+    busy=true;btn.setAttribute("aria-disabled","true");btn.textContent=t("saving");
+    api("/api/expander",{values:values}).then(function(r){
+      busy=false;
+      params.forEach(function(p){var res=r.results&&r.results[p.id],c=$("x"+p.id);showErr("x",p,res&&res!=="OK"?res:null,true);
+        if(c&&res==="OK"){c.dataset.orig=c.value;c.classList.remove("changed")}});
+      if(r.error)toast(t("res_"+r.error));
+      else if(r.restarting)toast(t("restarting"));
+      else toast(r.ok?t("saved"):t("failed"));
+      if(r.ok)setLocked(form,true,true);
+      expSig="";advSig="";poll();
+    }).catch(function(){busy=false;toast(t("offline"))}).then(function(){btn.removeAttribute("aria-disabled");btn.textContent=t("saveExp")});
+  });
+}
+
+/* ---- Expander actions ---- */
+function restartButton(){
+  var run=restartRunning();
+  var b=el("button",{type:"button","class":"btn btn--ghost",text:run?t("restartingExp"):t("restartExp")});
+  if(run)b.setAttribute("aria-disabled","true");
+  b.addEventListener("click",function(){
+    if(busy||restartRunning())return;
+    confirmBox(t("restartExp"),t("restartExpMsg"),t("restartExp")).then(function(yes){
+      if(!yes)return;
+      api("/api/action",{action:"restart_expander"}).then(function(){restartWatch=true;poll()}).catch(function(){toast(t("offline"))});
+    });
+  });
+  return b;
+}
+var restartWatch=false;
+/* a: [action, label key, message key, button class, message values] */
+function actionButton(a){
+  var b=el("button",{type:"button","class":"btn wide "+a[3],text:t(a[1])});
+  b.addEventListener("click",function(){
+    if(busy||b.getAttribute("aria-disabled")==="true")return;
+    confirmBox(t(a[1]),t(a[2],a[4]),t(a[1])).then(function(yes){
+      if(!yes)return;
+      api("/api/action",{action:a[0]}).then(function(r){toast(r.ok?(r.restart?t("savedRestart"):t("done")):t(r.error?"res_"+r.error:"failed"));expSig="";advSig="";nodeSig="";poll()}).catch(function(){toast(t("offline"))});
+    });
+  });
+  return b;
+}
+function renderActions(x){
+  var box=$("exp-actions");box.textContent="";
+  var rb=restartButton();rb.classList.add("wide");box.appendChild(rb);
+  var hasTotal=x.connected&&x.channels&&x.channels.some(function(c){return c.kind===1});
+  if(hasTotal)box.appendChild(actionButton(["reset_total","resetTotal","resetTotalMsg","btn--danger"]));
+  var adv=$("adv-actions");adv.textContent="";
+  var tp=(state.node.settings||[]).filter(function(p){return p.id==="tx_period_s"})[0];
+  adv.appendChild(actionButton(["node_defaults","nodeDefaults","nodeDefaultsMsg","btn--ghost",{s:tp?tp.default:300}]));
+  var bd=actionButton(["factory_defaults","expDefaults","expDefaultsMsg","btn--ghost"]);
+  if(!(x.connected&&x.params&&x.params.length))bd.setAttribute("aria-disabled","true");
+  adv.appendChild(bd);
+}
+
+/* ---- Installation tests: one at a time, nothing waits on the node ---- */
+function testCard(key,go){
+  var title=el("h3",{"class":"test__t",id:"t-"+key+"-t"});
+  var help=el("p",{"class":"help",id:"t-"+key+"-h"});
+  var btn=el("button",{type:"button","class":"btn btn--ghost",id:"t-"+key+"-b","aria-describedby":"t-"+key+"-h"});
+  var res=el("div",{"class":"res",id:"t-"+key+"-r","aria-live":"polite"});
+  btn.addEventListener("click",function(){
+    if(test&&test.key===key&&test.stop){test.stop();return}
+    if(test||busy){toast(t("busyTest"));return}
+    go();
+  });
+  return el("section",{"class":"test","aria-labelledby":"t-"+key+"-t"},[title,help,btn,res]);
+}
+function resLine(key,s,head,lines){
+  var r=$("t-"+key+"-r");r.textContent="";
+  r.appendChild(el("span",{"class":"pill","data-s":s,text:head}));
+  (lines||[]).forEach(function(l){if(l)r.appendChild(el("p",{text:l}))});
+}
+function sigWord(d){return d>=SIGNAL_GOOD?t("sigGood"):d>=SIGNAL_FAIR?t("sigFair"):t("sigWeak")}
+function num(v){return Math.round(v*100)/100}
+
+function startSend(){
+  test={key:"send"};resLine("send","wait",t("tSending"));relabelTests();
+  api("/api/action",{action:"test_send"}).then(function(r){
+    if(!r.ok){test=null;resLine("send","err",t("res_"+(r.error||"failed")));relabelTests();return}
+    test.posted=true;poll();
+  }).catch(function(){test=null;toast(t("offline"));relabelTests()});
+}
+function showSend(s){
+  if(!s||s.state==="running"){resLine("send","wait",t("tSending"));return}
+  if(s.state==="ok"){
+    resLine("send","ok",t("tSendOk"),[[t("tSendInfo",{n:s.tries,v:s.values}),s.rssi!=null?t("signal",{d:s.rssi,q:sigWord(s.rssi)}):"",s.snr!=null?t("snr",{d:num(s.snr)}):""].filter(Boolean).join(" · ")]);
+  }else resLine("send","err",t("tSendFail",{n:s.tries}),[t("tSendFailHelp")]);
+}
+
+function startBus(){
+  var i=0,good=0,ms=[],stopped=false;
+  test={key:"bus",stop:function(){stopped=true}};relabelTests();
+  function next(){
+    if(stopped||i>=BUS_READS){finish();return}
+    i++;resLine("bus","wait",t("tBusRun",{i:i,n:BUS_READS}));
+    api("/api/action",{action:"test_bus"}).then(function(r){if(r.ok){good++;ms.push(r.ms)}else if(r.error==="not_connected"){i=BUS_READS}})
+    .catch(function(){}).then(function(){setTimeout(next,BUS_GAP_MS)});
+  }
+  function finish(){
+    test=null;relabelTests();
+    var n=i,bad=n-good,avg=ms.length?Math.round(ms.reduce(function(a,b){return a+b},0)/ms.length):0,mx=ms.length?Math.max.apply(null,ms):0;
+    if(!n)return;
+    if(!good&&state&&!state.expander.connected){resLine("bus","err",t("res_not_connected"),[t("tBusBadHelp")]);return}
+    var info=ms.length?t("tBusInfo",{a:avg,m:mx}):"";
+    if(!bad)resLine("bus","ok",t("tBusOk",{g:good,n:n}),[info]);
+    else resLine("bus","err",t("tBusBad",{b:bad,n:n}),[info,t("tBusBadHelp")]);
+  }
+  next();
+}
+
+function startWatch(){
+  var w={key:"watch",until:Date.now()+WATCH_S*1000,samples:0,ch:{},stop:function(){w.until=0;endWatch()}};
+  test=w;relabelTests();resLine("watch","wait",t("tWatchRun",{s:WATCH_S}));poll();
+}
+function sampleWatch(x){
+  var w=test;if(!w||w.key!=="watch")return;
+  if(x.connected&&x.channels){
+    w.samples++;
+    x.channels.forEach(function(c){
+      if(c.status!=="ok")return;
+      var v=scale(c.raw,c.exp),k=c.label,e=w.ch[k];
+      if(!e)e=w.ch[k]={name:c.name,unit:c.unit,exp:c.exp,first:v,last:v,min:v,max:v};
+      e.last=v;e.min=Math.min(e.min,v);e.max=Math.max(e.max,v);
+    });
+  }
+  var left=Math.max(0,Math.round((w.until-Date.now())/1000));
+  if(left<=0){endWatch();return}
+  resLine("watch","wait",t("tWatchRun",{s:left}));drawWatch(w);
+}
+function drawWatch(w){
+  var r=$("t-watch-r"),box=el("div",{"class":"watch"});
+  Object.keys(w.ch).forEach(function(k){
+    var e=w.ch[k],d=e.exp<0?-e.exp:0,f=function(v){return v.toFixed(d)},moved=e.max!==e.min;
+    /* The unit once, next to the name; each value a cell that never breaks. */
+    var cells=[["wStart",e.first],["wEnd",e.last],["wMin",e.min],["wMax",e.max]].map(function(c){
+      return el("div",{},[el("dt",{text:t(c[0])}),el("dd",{text:f(c[1])})])});
+    box.appendChild(el("div",{"class":"wch"},[
+      el("div",{"class":"wch__top"},[el("span",{"class":"wch__name"},[document.createTextNode(nm(e.name)+" "),e.unit?el("span",{"class":"wch__unit",text:un(e.unit)}):null]),el("span",{"class":"pill","data-s":moved?"ok":"wait",text:moved?t("wChanged"):t("wSame")})]),
+      el("dl",{"class":"wch__grid"},cells)
+    ]));
+  });
+  if(box.childNodes.length)r.appendChild(box);
+}
+function endWatch(){
+  var w=test;if(!w||w.key!=="watch")return;
+  test=null;relabelTests();
+  if(!Object.keys(w.ch).length){resLine("watch","err",t("tWatchNone"),[state&&!state.expander.connected?t("noExp"):""]);return}
+  resLine("watch","ok",t("tWatchDone",{n:w.samples}));drawWatch(w);
+}
+
+function buildTests(){
+  var box=$("tests");box.textContent="";
+  box.appendChild(testCard("send",startSend));
+  box.appendChild(testCard("bus",startBus));
+  box.appendChild(testCard("watch",startWatch));
+}
+function relabelTests(){
+  [["send","tSend","tSendHelp","tSendGo"],["bus","tBus","tBusHelp","tBusGo"],["watch","tWatch","tWatchHelp","tWatchGo"]].forEach(function(k){
+    var v={n:BUS_READS,s:WATCH_S},b=$("t-"+k[0]+"-b"),mine=test&&test.key===k[0];
+    $("t-"+k[0]+"-t").textContent=t(k[1]);$("t-"+k[0]+"-h").textContent=t(k[2],v);
+    b.textContent=mine&&test.stop?t("stop"):t(k[3],v);
+    if(test&&!(mine&&test.stop))b.setAttribute("aria-disabled","true");else b.removeAttribute("aria-disabled");
+  });
+}
+
+/* ---- JSON template: expander settings by name, in shown units ---- */
+function shown(p,raw){if(p.flags&F_ENUM)return p.options[raw];if(p.flags&F_TEXT)return raw;return Number(fmt(raw,p.exp))}
+function templateNow(){
+  if(!state)return "";
+  var o={sento_node_template:2,node:{}},x=state.expander;
+  (state.node.settings||[]).forEach(function(p){o.node[p.id]=shown(p,p.value)});
+  if(x.connected&&x.params&&x.params.length){
+    o.expander={profile:x.profile,settings:{}};
+    x.params.forEach(function(p){if(!(p.flags&F_RO))o.expander.settings[p.name]=shown(p,p.value)});
+  }
+  return JSON.stringify(o,null,2);
+}
+function putValue(p,v,prefix){
+  var c=$((prefix||"x")+p.id);if(!c||c.disabled)return false;
+  var txt;
+  if(p.flags&F_ENUM){var i=p.options.indexOf(String(v));if(i<0)return false;txt=String(i)}
+  else if(p.flags&F_TEXT){if(typeof v!=="string"||v.trim().length>p.max)return false;txt=v.trim()}
+  else{var raw=toRaw(String(v),p.exp);if(raw==null||raw<p.min||raw>p.max)return false;txt=fmt(raw,p.exp)}
+  if(c.value===txt)return null;
+  c.value=txt;c.classList.add("changed");c.dispatchEvent(new Event("input"));return true;
+}
+function loadTemplate(){
+  var rep=$("tpl-report"),box=$("save-all"),o;
+  rep.textContent="";box.hidden=true;
+  try{o=JSON.parse($("tpl").value)}catch(e){toast(t("badJson"));return}
+  if(!state||!o||typeof o!=="object"){toast(t("badJson"));return}
+  var n=0,unknown=[],bad=[],notes=[],x=state.expander;
+  Object.keys((o.node&&typeof o.node==="object")?o.node:{}).forEach(function(k){
+    var p=(state.node.settings||[]).filter(function(q){return q.id===k})[0];
+    if(!p){unknown.push(k);return}
+    var r=putValue(p,o.node[k],"n");
+    if(r===false)bad.push(k);else if(r)n++;
+  });
+  if(o.expander){
+    if(!x.connected)notes.push(t("tplNoExp"));
+    else if(o.expander.profile&&o.expander.profile!==x.profile)notes.push(t("tplSkipProfile",{a:o.expander.profile,b:x.profile}));
+    else Object.keys(o.expander.settings||{}).forEach(function(k){
+      var p=(x.params||[]).filter(function(q){return q.name===k})[0];
+      if(!p){unknown.push(k);return}
+      var r=putValue(p,o.expander.settings[k]);
+      if(r===false)bad.push(k);else if(r)n++;
+    });
+  }
+  if(unknown.length)notes.push(t("tplUnknown",{k:unknown.join(", ")}));
+  if(bad.length)notes.push(t("tplBad",{k:bad.join(", ")}));
+  if(notes.length){var ul=el("ul",{"class":"report"});notes.forEach(function(m){ul.appendChild(el("li",{text:m}))});rep.appendChild(ul)}
+  toast(n?t("tplLoaded",{n:n}):t("tplNone"));
+  box.hidden=!n;
+  ["node-form","exp-form","adv-form"].forEach(function(id){var f=$(id);if(f.querySelector(".changed"))setLocked(f,false,true)});
+}
+function copyTemplate(){
+  var a=$("tpl");a.focus();a.select();
+  var ok=false;
+  try{ok=document.execCommand("copy")}catch(e){}
+  if(!ok&&navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(a.value).then(function(){toast(t("copied"))},function(){toast(t("copyFail"))});return}
+  toast(ok?t("copied"):t("copyFail"));
+}
+$("tpl-edit").addEventListener("click",function(){
+  var a=$("tpl"),on=a.readOnly;a.readOnly=!on;
+  this.setAttribute("aria-pressed",on?"true":"false");this.textContent=t(on?"doneJson":"editJson");
+  if(on)a.focus();
+});
+$("tpl-copy").addEventListener("click",copyTemplate);
+$("tpl-now").addEventListener("click",function(){$("tpl").value=templateNow();$("tpl-report").textContent="";$("save-all").hidden=true});
+$("tpl-load").addEventListener("click",loadTemplate);
+$("save-all").addEventListener("click",function(){
+  $("save-all").hidden=true;
+  var forms=[$("node-form"),$("exp-form"),$("adv-form")];
+  /* One save at a time: the second waits for the first to end. */
+  (function go(i){
+    if(i>=forms.length)return;
+    if(busy){setTimeout(function(){go(i)},200);return}
+    var f=forms[i];
+    if(dirty(f))f.requestSubmit?f.requestSubmit():f.querySelector("[type=submit]").click();
+    setTimeout(function(){go(i+1)},200);
+  })(0);
+});
+
+/* ---- Vertical tabs (WAI-ARIA APG) ---- */
+var tabs=[].slice.call(document.querySelectorAll("[role=tab]"));
+function selectTab(tab,focus){
+  tabs.forEach(function(b){var on=b===tab;b.setAttribute("aria-selected",on);b.tabIndex=on?0:-1;$(b.getAttribute("aria-controls")).hidden=!on});
+  if(focus)tab.focus();
+  try{localStorage.setItem("tab",tab.id)}catch(e){}
+  window.scrollTo(0,0);
+}
+tabs.forEach(function(b,i){
+  b.addEventListener("click",function(){selectTab(b)});
+  b.addEventListener("keydown",function(e){
+    var k=e.key,j=null;
+    if(k==="ArrowDown"||k==="ArrowRight")j=(i+1)%tabs.length;
+    else if(k==="ArrowUp"||k==="ArrowLeft")j=(i-1+tabs.length)%tabs.length;
+    else if(k==="Home")j=0;else if(k==="End")j=tabs.length-1;
+    if(j!=null){e.preventDefault();selectTab(tabs[j],true)}
+  });
+});
+(function(){
+  var h=location.hash.slice(1),t0=tabs.filter(function(b){return b.dataset.hash===h})[0];
+  if(!t0){var id=null;try{id=localStorage.getItem("tab")}catch(e){}t0=id&&$(id)}
+  if(t0&&t0.getAttribute("role")==="tab")selectTab(t0);
+})();
+window.addEventListener("hashchange",function(){var h=location.hash.slice(1),b=tabs.filter(function(x){return x.dataset.hash===h})[0];if(b)selectTab(b)});
+
+/* ---- Countdown: setup mode closes by itself ---- */
+var closesAt=null;
+function tick(){
+  if(closesAt==null)return;
+  var left=Math.max(0,Math.round((closesAt-Date.now())/1000));
+  var mm=Math.floor(left/60)+":"+("0"+left%60).slice(-2),b=$("stay");
+  $("closes").textContent=mm;
+  b.setAttribute("aria-label",t("closesIn",{t:mm})+". "+t("stay"));b.title=t("closesIn",{t:mm});
+  if(left<=60)b.setAttribute("data-warn","");else b.removeAttribute("data-warn");
+}
+setInterval(tick,1000);
+$("stay").addEventListener("click",function(){api("/api/action",{action:"keepalive"}).then(function(){toast(t("stayed"));poll()}).catch(function(){toast(t("offline"))})});
+
+/* ---- Polling: every 5 s; every 1-2 s while something runs ---- */
+function poll(){
+  clearTimeout(poll.h);
+  api("/api/state").then(function(s){
+    failCount=0;var first=!state;state=s;
+    if(s.node.closes_in_s!=null){closesAt=Date.now()+s.node.closes_in_s*1000;tick()}
+    render();
+    if(first||!$("tpl").value)$("tpl").value=templateNow();
+    if(test&&test.key==="send"&&test.posted&&s.tests.send&&s.tests.send.state!=="running"){test=null;relabelTests()}
+    if(test&&test.key==="send"){if(test.posted)showSend(s.tests.send)}
+    else if(s.tests.send&&!test)showSend(s.tests.send);
+    if(restartWatch&&s.tests.restart!=="running"){restartWatch=false;toast(s.tests.restart==="ok"?t("restartOk"):t("restartFail"))}
+    sampleWatch(s.expander);
+  }).catch(function(){if(++failCount>=2)toast(t("offline"))}).then(function(){
+    var fast=(test&&(test.key==="send"||test.key==="watch"))||restartRunning();
+    poll.h=setTimeout(poll,fast?(test&&test.key==="watch"?2000:1000):(document.hidden?15000:5000));
+  });
+}
+function render(){if(!state)return;var x=state.expander;renderStatus(x,state.node);renderNodeForm(state.node);renderForms(x);renderActions(x)}
+
+function relabel(){
+  ["node-form","exp-form","adv-form"].forEach(function(id){var f=$(id);if(f._edit)f._edit.textContent=editing(f)?t("cancelEdit"):t("edit");if(f._save)f._save.textContent=t(f._saveKey||"saveExp")});
+  if(!$("tpl").readOnly)$("tpl-edit").textContent=t("doneJson");
+  /* Forms with unsaved edits are not rebuilt: translate them in place. */
+  ((state&&state.expander.params)||[]).map(function(p){return ["x",p]}).concat(((state&&state.node.settings)||[]).map(function(p){return ["n",p]})).forEach(function(q){
+    var p=q[1],c=$(q[0]+p.id);if(!c)return;
+    var lab=$(c.id+"-l");if(lab)lab.textContent=nm(p.name);
+    var h=$(c.id+"-h");if(h)h.textContent=hp(p.name);
+    if(c.tagName==="SELECT")[].forEach.call(c.options,function(o,i){o.textContent=opt(p.options[i])});
+  });
+  relabelTests();
+  if(state&&state.tests&&state.tests.send&&!(test&&test.key!=="send"))showSend(state.tests.send);
+}
+function setLang(l){
+  lang=l;document.documentElement.lang=l;
+  try{localStorage.setItem("lang",l)}catch(e){}
+  document.querySelectorAll(".seg button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.lang===l)});
+  document.querySelectorAll("[data-t]").forEach(function(e){e.textContent=t(e.dataset.t)});
+  document.title=t("title")+" · Sento";
+  expSig="";advSig="";nodeSig="";
+  render();relabel();tick();
+}
+document.querySelectorAll(".seg button").forEach(function(b){b.addEventListener("click",function(){setLang(b.dataset.lang)})});
+$("exit").addEventListener("click",function(){
+  api("/api/action",{action:"exit"}).catch(function(){}).then(function(){clearTimeout(poll.h);toast(t("leaving"));$("exit").setAttribute("aria-disabled","true")});
+});
+buildTests();
+var saved=null;try{saved=localStorage.getItem("lang")}catch(e){}
+setLang(saved||((navigator.language||"es").slice(0,2)==="en"?"en":"es"));
+poll();
+</script>
+</body>
+</html>

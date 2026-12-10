@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador del LED — Sento Pulse Node IFM</title>
+<meta name="claude:search" content="Simulador interactivo del LED de estado de un nodo LoRa contador de pulsos. Elija un estado de la lista o use el botón virtual (pulsación corta o mantener 10 s) y el LED del equipo dibujado reproduce el color y el patrón de parpadeo, con su significado y qué hacer. Funciona como leyenda de colores de un manual de usuario.">
+<style>
+/* VOICE: calm field manual, clinical and exact.
+   IDEA: the front panel of the device itself, with a live LED you can read.
+   PICTURE: navy enclosure with LED dome and push button; the LED glows in the real pattern.
+   COLOUR and TYPE: Sento navy #1D2F3E, sage #98A386, ochre #C3884C on white; Visby CF.
+   LAYOUT: device left, state list right; stacks under 760px. */
+@font-face{font-family:Visby;src:url(fonts/visby-500.woff2) format("woff2");font-weight:500}
+@font-face{font-family:Visby;src:url(fonts/visby-700.woff2) format("woff2");font-weight:700}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121c25);--ink:light-dark(#1D2F3E,#eef1ea);--quiet:light-dark(#566472,#aab4bd);--line:light-dark(#dfe3da,#2a3a48);--card:light-dark(#f5f6f2,#1a2733);--navy:#1D2F3E;--sage:#98A386;--ochre:#C3884C}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.55 Visby,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 10px;text-wrap:balance;font-weight:700}
+.lead{max-width:68ch;margin:0;color:var(--quiet)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,3vw,40px);margin-top:28px}
+.panel{background:var(--navy);grid-column:1/-1;border-radius:20px;padding:28px 24px 24px;color:#eef1ea;display:flex;flex-direction:column;align-items:center;gap:18px}
+.dev{width:100%;aspect-ratio:760/250}
+.dev svg{width:100%;height:100%;display:block}
+#glow{transition:opacity .08s linear}
+.read{width:100%;background:rgba(255,255,255,.06);border-radius:14px;padding:16px 18px}
+.read .name{font-weight:700;font-size:20px;margin:0}
+.read .pat{color:var(--sage);font-size:14px;margin:2px 0 10px}
+.read p{margin:0 0 6px;font-size:15px}
+.read .todo{color:#f1d9bd}
+.hold{width:100%;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.hold i{display:block;height:100%;width:0;background:var(--ochre)}
+.holdtxt{font-size:14px;color:var(--sage);min-height:1.4em;margin:0;text-align:center}
+button.push{font:700 16px Visby,system-ui,sans-serif;min-height:48px;padding:0 22px;border-radius:24px;border:2px solid var(--ochre);background:transparent;color:#fff;cursor:pointer;touch-action:none;user-select:none}
+button.push:active,button.push.down{background:var(--ochre);color:var(--navy)}
+button:focus-visible,input:focus-visible+span{outline:3px solid var(--ochre);outline-offset:3px}
+fieldset{border:0;margin:0;padding:0}
+legend{font-weight:700;font-size:18px;margin-bottom:6px}
+.group{font-size:13px;color:var(--quiet);margin:16px 0 6px;font-weight:700}
+label.st{display:block;cursor:pointer}
+label.st input{position:absolute;opacity:0;pointer-events:none}
+label.st>span{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:6px;min-height:44px}
+label.st input:checked+span{border-color:var(--ochre);background:var(--card);box-shadow:inset 4px 0 0 var(--ochre)}
+.sw{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
+.sw.split{background:linear-gradient(90deg,#ff2bd6 50%,#ff2a2a 50%)}
+.sw.off{background:transparent;border:2px dashed var(--quiet)}
+.t{font-weight:700}.s{grid-column:2;font-size:14px;color:var(--quiet);margin-top:-2px}
+.note{font-size:13px;color:var(--quiet);margin-top:18px}
+.phone{margin-top:28px;display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;align-items:start}
+.frame{border:10px solid #0f1820;border-radius:34px;overflow:hidden;background:#0f1820;aspect-ratio:9/18.5;position:relative;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.frame iframe{border:0;width:100%;height:100%;display:block;background:#15202a}
+.frame .off{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#aab4bd;font-size:15px;background:#0f1820}
+.wifi{font-weight:700;color:var(--ink)}
+.phone h2{font-size:24px;margin:0 0 8px}
+.phone ol{padding-left:20px;margin:0}.phone li{margin-bottom:6px}
+.btn2{font:700 15px Visby,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:2px solid var(--navy);background:var(--navy);color:#fff;cursor:pointer;margin-top:12px}
+@media(max-width:760px){.phone{grid-template-columns:minmax(0,1fr)}}
+.grid>section:not(.panel){grid-column:1/-1}#list{columns:2 300px;column-gap:24px}#list legend{column-span:all}label.st,.group{break-inside:avoid}.group{break-after:avoid}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main class="band">
+<h1>Simulador del LED</h1>
+<p class="lead">Sento Pulse Node para caudalímetros ifm. Elija un estado o use el botón virtual: el LED MODE del panel frontal reproduce el color y el patrón reales del equipo. El LED ON (3 mm, azul) es el de encendido: va directo a 3,3 V y queda prendido fijo mientras haya energía. Cada color indica en qué parte mirar: azul y magenta son el expansor (contador), blanco, verde y rojo son la radio LoRa, amarillo y cian son la configuración.</p>
+<div class="grid">
+<section class="panel" aria-label="Equipo simulado">
+<div class="dev">
+<svg viewBox="0 0 760 250" aria-hidden="true">
+<defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="var(--led)" stop-opacity=".95"/><stop offset=".45" stop-color="var(--led)" stop-opacity=".4"/><stop offset="1" stop-color="var(--led)" stop-opacity="0"/></radialGradient></defs>
+<ellipse cx="380" cy="236" rx="340" ry="8" fill="#000" opacity=".25"/>
+<rect x="24" y="24" width="712" height="200" rx="22" fill="#2350c9" stroke="#16349a" stroke-width="2"/>
+<line x1="24" y1="60" x2="736" y2="60" stroke="#16349a" stroke-width="1.5"/>
+<g font-family="Visby,sans-serif" font-weight="700" fill="#6a8bea" text-anchor="middle">
+<text x="127" y="86" font-size="16">POWER</text><text x="212" y="108" font-size="13">ON</text><text x="266" y="108" font-size="13">MODE</text><text x="454" y="86" font-size="16">ON</text><text x="532" y="86" font-size="16">RESET</text></g>
+<polygon points="93,145 110,115 144,115 161,145 144,175 110,175" fill="#c3c7cc" stroke="#8a9098"/><circle cx="127" cy="145" r="24" fill="#e6e8eb" stroke="#8a9098"/><circle cx="127" cy="145" r="8" fill="#2a2a2a"/>
+<circle cx="212" cy="145" r="30" fill="#2f7bff" opacity=".3"/><circle cx="212" cy="145" r="12" fill="#c7cbd2" stroke="#8a9098"/><circle cx="212" cy="145" r="7.5" fill="#2f7bff"/>
+<g id="glow" opacity="0"><circle cx="266" cy="145" r="52" fill="url(#g)"/></g>
+<circle cx="266" cy="145" r="16" fill="#c7cbd2" stroke="#8a9098"/><circle id="dome" cx="266" cy="145" r="11" fill="#eef0f4"/>
+<circle cx="374" cy="145" r="24" fill="none" stroke="#16349a" stroke-width="2"/><circle cx="607" cy="145" r="24" fill="none" stroke="#16349a" stroke-width="2"/>
+<circle cx="454" cy="145" r="32" fill="#1b1b1b"/><circle cx="454" cy="145" r="24" fill="#333"/>
+<g fill="#000"><circle cx="454" cy="134" r="2.8"/><circle cx="464" cy="140" r="2.8"/><circle cx="464" cy="151" r="2.8"/><circle cx="454" cy="156" r="2.8"/><circle cx="444" cy="151" r="2.8"/><circle cx="444" cy="140" r="2.8"/><circle cx="454" cy="145" r="2.8"/></g>
+<circle cx="532" cy="145" r="30" fill="#9aa0a8"/><circle cx="532" cy="145" r="24" fill="#eef0f2"/><circle id="btn" cx="532" cy="145" r="19" fill="#c8cbd0"/>
+</svg>
+</div>
+<div class="read" aria-live="polite">
+<p class="name" id="rName"></p>
+<p class="pat" id="rPat"></p>
+<p id="rMean"></p>
+<p class="todo" id="rTodo"></p>
+</div>
+<button class="push" id="push" type="button" aria-describedby="holdTxt">Presionar el botón RESET (mantener 10 s = modo AP)</button>
+<div class="hold" aria-hidden="true"><i id="bar"></i></div>
+<p class="holdtxt" id="holdTxt" aria-live="polite">Pulsación corta: envía ya. Mantener 10 s: modo de configuración.</p>
+</section>
+<section>
+<fieldset id="list"><legend>Estados del LED</legend></fieldset>
+<p class="note">En el equipo la lectura (destello azul) ocurre cada 10 s y el envío cada 5 min; aquí se repiten más seguido para verlos. Parpadeo lento = encendido 0,5 s cada 2 s.</p>
+</section>
+</div>
+<section class="phone" aria-labelledby="apT">
+<div class="frame" id="frame"><div class="off" id="offMsg">La red SENTO-A1B2C3 aparece cuando el LED está cian.<br><br>Mantenga el botón 10 s o use «Abrir modo AP».</div></div>
+<div>
+<h2 id="apT">Página del modo AP (real)</h2>
+<p class="lead">Es la misma página que sirve el equipo en <span class="wifi">http://192.168.4.1</span>, con datos simulados en el navegador. Todo funciona: pestañas, ajustes, «Enviar ahora» (el LED parpadea blanco y luego verde) y «Salir» (el equipo se reinicia).</p>
+<ol>
+<li>Mantenga el botón 10 s y suelte en amarillo; el LED pasa a cian.</li>
+<li>Conéctese a la Wi-Fi abierta <span class="wifi">SENTO-A1B2C3</span>.</li>
+<li>La página abre sola; si no, abra 192.168.4.1.</li>
+</ol>
+<button class="btn2" id="openAp" type="button">Abrir modo AP</button>
+</div>
+</section>
+</main>
+<script>
+{
+const C={w:'#ffffff',b:'#2f7bff',m:'#ff2bd6',g:'#22d35a',r:'#ff2a2a',y:'#ffd400',c:'#19e3ff',o:null};
+const S=[
+{id:'off',grp:'Normal',sw:'off',t:'Apagado',s:'Todo bien, esperando',pat:'Apagado',mean:'El equipo funciona normalmente y espera la próxima lectura o envío.',todo:'Nada.',seq:[['o',1000]],loop:true},
+{id:'boot',grp:'Normal',sw:'w',t:'Blanco fijo',s:'Arrancando',pat:'Blanco fijo unos segundos',mean:'Arranca la radio y busca el expansor (hasta 5 s).',todo:'Espere. Si se queda blanco, revise la consola.',seq:[['w',4000],['o',1200]],loop:true},
+{id:'read',grp:'Expansor (contador)',sw:'b',t:'Destello azul',s:'Lectura correcta',pat:'Destello corto, cada 10 s en el equipo',mean:'El nodo leyó el contador de pulsos sin error.',todo:'Nada.',seq:[['b',180],['o',2600]],loop:true},
+{id:'exp',grp:'Expansor (contador)',sw:'m',t:'Magenta, parpadeo lento',s:'El expansor no responde',pat:'Encendido 0,5 s cada 2 s',mean:'El nodo no logra comunicarse con el contador. Lo busca cada 5 s; los pulsos guardados no se pierden.',todo:'Revise el cable interno entre tarjetas y la alimentación del expansor.',seq:[['m',500],['o',1500]],loop:true},
+{id:'tx',grp:'Radio LoRa',sw:'w',t:'Destello blanco',s:'Envío en curso',pat:'Destello corto',mean:'Sale un paquete de datos hacia el gateway.',todo:'Espere el resultado (verde o rojo).',seq:[['w',200],['o',2400]],loop:true},
+{id:'ack',grp:'Radio LoRa',sw:'g',t:'Verde 1 s',s:'El gateway recibió los datos',pat:'Destello blanco, luego verde 1 s',mean:'El gateway confirmó el envío. El verde no significa nada más.',todo:'Nada.',seq:[['w',200],['o',150],['g',1000],['o',2400]],loop:true},
+{id:'nack',grp:'Radio LoRa',sw:'r',t:'Rojo, luego parpadeo rojo',s:'El gateway no respondió',pat:'Rojo 2 s, luego parpadeo lento hasta el próximo envío confirmado',mean:'No llegó confirmación tras 3 intentos.',todo:'Verifique que el gateway esté encendido y al alcance, y revise la antena.',seq:[['w',200],['o',150],['r',2000],['o',1500],['r',500],['o',1500],['r',500],['o',1500],['r',500],['o',1500]],loop:true},
+{id:'both',grp:'Radio LoRa',sw:'split',t:'Magenta y rojo alternos',s:'Dos fallas a la vez',pat:'Magenta 1 s, rojo 1 s',mean:'El expansor no responde y el último envío no fue confirmado.',todo:'Haga las dos revisiones: expansor y gateway.',seq:[['m',1000],['r',1000]],loop:true},
+{id:'hold',grp:'Configuración',sw:'y',t:'Amarillo fijo',s:'Soltar el botón ahora',pat:'Fijo al cumplir 10 s con el botón presionado',mean:'Se mantuvo el botón 10 s. Al soltarlo se abre el modo de configuración.',todo:'Suelte el botón.',seq:[['y',1000]],loop:true},
+{id:'ap',grp:'Configuración',sw:'c',t:'Cian fijo',s:'Modo de configuración (AP)',pat:'Fijo mientras el modo está abierto',mean:'Wi-Fi abierta SENTO-XXXXXX activa. El equipo no envía datos por sí solo.',todo:'Conéctese con el celular. Al salir, el equipo se reinicia (blanco).',seq:[['c',1000]],loop:true}
+];
+const $=id=>document.getElementById(id);
+const glow=$('glow'),dome=$('dome'),list=$('list');
+let timer=null,cur=null;
+function led(k){const c=C[k];if(!c){glow.setAttribute('opacity','0');dome.setAttribute('fill','#eef0f4');return}document.documentElement.style.setProperty('--led',c);glow.setAttribute('opacity','1');dome.setAttribute('fill',c)}
+function run(seq,loop,done){clearTimeout(timer);let i=0;const step=()=>{if(i>=seq.length){if(loop){i=0}else{done&&done();return}}const s=seq[i++];led(s[0]);timer=setTimeout(step,s[1])};step()}
+function show(st,silent){cur=st;$('rName').textContent=st.t+' · '+st.s;$('rPat').textContent=st.pat;$('rMean').textContent=st.mean;$('rTodo').textContent='Qué hacer: '+st.todo;run(st.seq,st.loop);if(!silent){const r=document.querySelector('input[value="'+st.id+'"]');if(r)r.checked=true}}
+let g='';
+list.insertAdjacentHTML('beforeend',S.map(st=>{let h='';if(st.grp!==g){g=st.grp;h='<div class="group">'+g+'</div>'}const sw=st.sw==='split'?'<i class="sw split"></i>':st.sw==='off'?'<i class="sw off"></i>':'<i class="sw" style="background:'+C[st.sw]+'"></i>';return h+'<label class="st"><input type="radio" name="st" value="'+st.id+'"><span>'+sw+'<b class="t">'+st.t+'</b><span class="s">'+st.s+'</span></span></label>'}).join(''));
+list.addEventListener('change',e=>{const st=S.find(x=>x.id===e.target.value);if(st)show(st,true)});
+const by=id=>S.find(x=>x.id===id);
+/* virtual button */
+const push=$('push'),bar=$('bar'),ht=$('holdTxt');let t0=0,hv=null,down=false,inAp=false;
+function press(){if(down)return;down=true;push.classList.add('down');$('btn').setAttribute('r','16');t0=Date.now();
+ if(inAp){ht.textContent='Saliendo del modo de configuración…';return}
+ hv=setInterval(()=>{const s=(Date.now()-t0)/1000;bar.style.width=Math.min(100,s*10)+'%';if(s<10){ht.textContent='Botón presionado '+Math.floor(s)+' de 10 s'}else{ht.textContent='SUELTE EL BOTÓN AHORA: modo de configuración';if(cur.id!=='hold')show(by('hold'))}},100)}
+function release(){if(!down)return;down=false;push.classList.remove('down');$('btn').setAttribute('r','19');clearInterval(hv);bar.style.width='0';const s=(Date.now()-t0)/1000;
+ if(inAp){inAp=false;apOff();ht.textContent='El nodo se reinicia.';show(by('boot'));setTimeout(()=>{if(cur.id==='boot'){show(by('off'));ht.textContent='Pulsación corta: envía ya. Mantener 10 s: modo de configuración.'}},4000);return}
+ if(s>=10){inAp=true;show(by('ap'));apOn();ht.textContent='Modo de configuración activo. Presione de nuevo para salir.'}
+ else{ht.textContent='Envío inmediato: lectura y paquete al gateway.';show(by('ack'))}}
+push.addEventListener('pointerdown',e=>{e.preventDefault();push.setPointerCapture&&push.setPointerCapture(e.pointerId);press()});
+push.addEventListener('pointerup',release);push.addEventListener('pointercancel',release);
+push.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press()}});
+push.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();release()}});
+push.addEventListener('click',e=>e.preventDefault());
+
+const frame=$('frame');let ifr=null;
+function apOn(){if(ifr)return;$('offMsg').style.display='none';ifr=document.createElement('iframe');ifr.title='Página de configuración del equipo';ifr.src='portal.html';frame.appendChild(ifr)}
+function apOff(){if(ifr){ifr.remove();ifr=null}$('offMsg').style.display=''}
+$('openAp').addEventListener('click',()=>{inAp=true;show(by('ap'));apOn();ht.textContent='Modo de configuración activo. Presione de nuevo para salir.'});
+window.addEventListener('message',e=>{const m=e.data&&e.data.sentoPortal;if(!m)return;
+ if(m==='send'){run([['w',200],['o',900]],false)}
+ else if(m==='send-ok'){run([['g',1000]],false,()=>{if(inAp)show(by('ap'))})}
+ else if(m==='exit'){inAp=false;apOff();show(by('boot'));setTimeout(()=>{if(cur.id==='boot')show(by('off'))},4000)}});
+const _show=show;
+show(by('read'));
+}
+</script>
+</body>
+</html>
